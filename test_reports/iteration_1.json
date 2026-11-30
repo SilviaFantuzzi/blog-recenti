@@ -1,0 +1,36 @@
+{
+  "summary": "First-finish latency-sensitive pass on Moonlit Archive (blog). Backend public + auth-guard endpoints and primary frontend flows verified. No blockers found. Deep admin create/edit/delete via Clerk ticket sign-in and member 403 path were deferred to full testing.",
+  "tested_scope": ["frontend", "backend", "integration"],
+  "passed": [
+    "GET /api/ returns 200 with Moonlit Archive API message",
+    "GET /api/articles returns 4 seeded items sorted desc; category=books filter returns 1; q=rainy returns 1",
+    "GET /api/articles/{slug} returns full article; unknown slug returns 404",
+    "POST /api/subscribe accepts valid email (200); invalid email returns 422",
+    "Auth guards: GET /api/me, GET /api/users, POST /api/articles all return 401 without token",
+    "/api/clerk/config reports enabled=true with publishable key",
+    "Home page: hero 'A quiet place for curious minds' visible, 4 category tiles (/books, /cinema, /the-writing-room, /mind) present",
+    "'Latest from the Archive' shows all 4 seeded post previews",
+    "Category page /books lists Master and Margarita; category-filter-input filters results correctly",
+    "Article page /post/:slug renders correct H1 title",
+    "About page renders with 'A Little About Me' heading",
+    "Subscribe page: submitting valid email shows success text on page",
+    "Signed-out /admin redirects to /sign-in",
+    "Mobile (390px) menu trigger opens menu and exposes nav links",
+    "No JS console errors on any tested page"
+  ],
+  "failed": [],
+  "action_items": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "retest_needed": false,
+  "full_testing_deferred": true,
+  "deferred_items": [
+    "Admin UI create/edit/delete via Clerk sign_in_token ticket (requires creating Clerk test users with CLERK_SECRET_KEY)",
+    "Member role 403 path on admin endpoints (requires authenticated non-admin Clerk user)",
+    "Copy-link toast button on article page",
+    "Related posts section verification on article page"
+  ],
+  "notes": [
+    "No posts were created or deleted; seeded Master and Margarita post preserved as instructed.",
+    "/app/memory/test_credentials.md is empty (only placeholder comments); no stored admin creds. Admin flow couldn't be exercised in UI without provisioning a Clerk user."
+  ]
+}

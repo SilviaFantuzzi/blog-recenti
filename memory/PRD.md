@@ -1,0 +1,13 @@
+# Moonlit Archive — PRD
+## Original request
+"voglio costruire un sito wordpress con più pagine che contengano diversi articoli e ci sia la preview degli articoli più recenti" + recreate user's WP homepage (moonlitarchive.wordpress.com).
+## Architecture
+React (CRA) + FastAPI + MongoDB. Emergent-managed Clerk auth (email+Google). ADMIN_EMAIL=silviafantuzzi1995@gmail.com.
+## Implemented (Nov 2026)
+- Home: hero, 4 category tiles, welcome, Latest from the Archive previews (paginated), About, Subscribe
+- Category pages /books /cinema /the-writing-room /mind with search; article page /post/:slug with related posts, copy link
+- About page; subscribe (stored in db)
+- Admin /admin: create/edit/delete posts, subscribers list, users/roles
+- Seeded real WP post (Master and Margarita) + 3 sample posts
+## Backlog
+P1: image upload for covers, rich text editor, comments. P2: tags, search page, dark "moonlit" mode, newsletter emails.
