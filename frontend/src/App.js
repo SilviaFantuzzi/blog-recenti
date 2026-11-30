@@ -1,54 +1,37 @@
-import { useEffect } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
-
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
-  return (
-    // The marker attribute below lets the platform probe detect the stock splash — remove it with this page
-    <div data-emergent-splash>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Show } from "@clerk/react";
+import { Toaster } from "@/components/ui/sonner";
+import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import Home from "@/pages/Home";
+import CategoryPage from "@/pages/CategoryPage";
+import ArticlePage from "@/pages/ArticlePage";
+import AboutPage from "@/pages/AboutPage";
+import AdminPage from "@/pages/AdminPage";
+import { SignInPage, SignUpPage } from "@/pages/AuthPages";
+import { CATEGORIES } from "@/constants/site";
 
 function App() {
   return (
     <div className="App">
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
+        <ClerkAuthProvider>
+          <Header />
+          <Routes>
+            <Route path="/" element={<Home />} />
+            {CATEGORIES.map((c) => <Route key={c.slug} path={c.path} element={<CategoryPage slug={c.slug} />} />)}
+            <Route path="/post/:slug" element={<ArticlePage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/admin" element={<><Show when="signed-in"><AdminPage /></Show><Show when="signed-out"><Navigate to="/sign-in" replace /></Show></>} />
+            <Route path="/sign-in/*" element={<SignInPage />} />
+            <Route path="/sign-up/*" element={<SignUpPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+          <Footer />
+          <Toaster position="bottom-center" />
+        </ClerkAuthProvider>
       </BrowserRouter>
     </div>
   );

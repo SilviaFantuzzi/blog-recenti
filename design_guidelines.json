@@ -1,0 +1,188 @@
+{
+  "project_name": "Rivista & Co. - Magazine Editoriale Italiano",
+  "app_type": "WordPress-style Content Blog & Magazine",
+  "language": "it",
+  "theme": {
+    "default_mode": "light",
+    "editorial_tone": "Warm Architectural Magazine & Italian Editorial Elegance (Monocle meets Il Post meets Domus)",
+    "archetype": "ARCHETYPE 1: ORGANIC & EARTHY mixed with SWISS EDITORIAL PRECISION",
+    "color_palette": {
+      "paper_bg": "#FBF9F5",
+      "paper_surface": "#FFFFFF",
+      "paper_border": "#E8E2D8",
+      "ink_primary": "#1A1918",
+      "ink_secondary": "#57534E",
+      "ink_muted": "#8A847C",
+      "accent_terracotta": "#C84B31",
+      "accent_olive": "#3D5A45",
+      "accent_ochre": "#D4A373",
+      "dark_footer_bg": "#141413",
+      "dark_footer_text": "#F5F3EF"
+    }
+  },
+  "typography": {
+    "pairing_archetype": "Old Money Tech / Italian Editorial Serif + Sterile Grotesk",
+    "headline_font": "Playfair Display, Cormorant Garamond, Georgia, serif",
+    "body_font": "Plus Jakarta Sans, Inter, -apple-system, sans-serif",
+    "meta_font": "JetBrains Mono, Menlo, monospace",
+    "scale_hierarchy": {
+      "hero_title": "text-4xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-[1.08]",
+      "section_heading": "text-2xl sm:text-3xl lg:text-4xl font-serif font-semibold tracking-tight",
+      "article_card_title": "text-xl sm:text-2xl font-serif font-medium leading-snug hover:text-[#C84B31] transition-colors",
+      "eyebrow_category": "text-xs uppercase font-mono tracking-[0.2em] font-semibold text-[#C84B31]",
+      "body_text": "text-base sm:text-lg leading-relaxed text-[#2C2A29]",
+      "meta_detail": "text-xs sm:text-sm font-mono text-[#78716C]"
+    }
+  },
+  "layout_and_grids": {
+    "header_navigation": {
+      "surface": "Crystal Glass backdrop-blur-md bg-[#FBF9F5]/90 border-b border-[#E8E2D8] sticky top-0 z-50",
+      "elements": [
+        "Brand Logo: 'CRONACHE' / 'RIVISTA & CO.' in serif capital letters with subtle publication date/issue label",
+        "Primary Nav categories: Tutte, Cultura, Viaggi, Tecnologia, Lifestyle, Cucina",
+        "Utility links: Chi Siamo, Cerca / Search filter, Dark/Light toggle, Pulsante 'Pannello Redazione / Admin'"
+      ],
+      "mobile_rule": "Desktop shows full links. Mobile has responsive drawer/sheet with data-testid='mobile-menu-trigger'"
+    },
+    "homepage_structure": {
+      "mode": "Tetris Bento Grid & Editorial Masthead",
+      "masthead_ticker": "Subtle editorial ribbon (data-testid='editorial-ticker') with date in Italian ('Edizione del Giorno'), current reading trend, and latest breaking article banner",
+      "hero_featured": "col-span-12 lg:col-span-8 relative group overflow-hidden border border-[#E8E2D8] bg-white rounded-none p-6 sm:p-8 flex flex-col justify-between",
+      "secondary_spotlight": "col-span-12 lg:col-span-4 flex flex-col gap-6",
+      "recent_articles_grid": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 pt-10",
+      "newsletter_or_quote_break": "Full width high contrast editorial pull-quote block ('Il giornalismo lento che rispetta il tuo tempo')"
+    },
+    "article_detail_page": {
+      "structure": "Single column editorial with generous reading container (max-w-3xl mx-auto)",
+      "header": "Category pill, published date (Italian format '14 Marzo 2026'), reading time ('5 min lettura'), author badge with avatar",
+      "cover_image": "Aspect ratio 16:9 or 21:9 with subtle caption, photographer credit, and zoom-in preview",
+      "rich_content": "Drop-caps (first letter large serif), pull-quotes with terracotta left border, inline subheading dividers, responsive typography",
+      "interaction_bar": "Share buttons (Twitter, LinkedIn, Copy link with toast feedback), bookmark toggle, font-size adjuster (A- / A+)",
+      "related_articles": "3-column grid of contextual articles from the same category"
+    },
+    "category_pages": {
+      "route": "/categoria/:slug",
+      "header": "Massive category title (e.g. 'CULTURA', 'VIAGGI', 'TECNOLOGIA') with curated editorial blurb and article count counter",
+      "filter_bar": "Sort by latest, most read, alphabetical, and inline search bar with real-time filtering",
+      "grid": "Asymmetric 2-column + 3-column alternating feed"
+    },
+    "about_page": {
+      "route": "/chi-siamo",
+      "content": "Manifesto editoriale ('Lentezza, Accuratezza, Bellezza visiva'), redazione team portraits, standard giornalistici, form contatti / collaborazioni"
+    },
+    "admin_dashboard": {
+      "route": "/admin",
+      "auth_integration": "Clerk authentication support with graceful local bypass/mock fallback when Clerk env keys are not provided, allowing zero friction testing",
+      "features": [
+        "Stats row: Total articles, Published, Drafts, Top Category, Total Views",
+        "Search and filterable article list table with status badge, category badge, date, edit button, and delete button",
+        "Modal or Dedicated tab for 'Nuovo Articolo' / 'Modifica Articolo' with: Title, Excerpt, Content (markdown/formatted), Category select, Cover image URL picker with 1-click curated presets, Featured flag switch",
+        "Direct preview button to see the article live immediately",
+        "Toast notifications via sonner for creation, update, and deletion feedback"
+      ]
+    }
+  },
+  "curated_media_assets": [
+    {
+      "category": "Cultura",
+      "url": "https://images.unsplash.com/photo-1513635409-925147d66f0d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2Mzl8MHwxfHNlYXJjaHw0fHxlZGl0b3JpYWwlMjBtYWdhemluZSUyMHBvcnRyYWl0JTIwY3VsdHVyZSUyMHRyYXZlbHxlbnwwfHx8fDE3OTYwNjQ5MzB8MA&ixlib=rb-4.1.0&q=85",
+      "title": "Il futuro del ritratto contemporaneo nelle biennali d'Europa",
+      "author": "Elena Rossi",
+      "read_time": "6 min"
+    },
+    {
+      "category": "Viaggi",
+      "url": "https://images.unsplash.com/photo-1553342385-111fd6bc6ab3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHwzfHxpdGFsaWFuJTIwYXJjaGl0ZWN0dXJlJTIwY3Vpc2luZSUyMG1vZGVybiUyMHRlY2glMjBsaWZlc3R5bGV8ZW58MHx8fHwxNzk2MDY0OTMwfDA&ixlib=rb-4.1.0&q=85",
+      "title": "Venezia oltre i soliti itinerari: l'arte dell'artigianato fluviale",
+      "author": "Marco Benetti",
+      "read_time": "8 min"
+    },
+    {
+      "category": "Cucina",
+      "url": "https://images.unsplash.com/photo-1532117472055-4d0734b51f31?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHwxfHxpdGFsaWFuJTIwYXJjaGl0ZWN0dXJlJTIwY3Vpc2luZSUyMG1vZGVybiUyMHRlY2glMjBsaWZlc3R5bGV8ZW58MHx8fHwxNzk2MDY0OTMwfDA&ixlib=rb-4.1.0&q=85",
+      "title": "La nuova cucina conviviale: tradizione a confronto con l'innovazione",
+      "author": "Giulia Moretti",
+      "read_time": "5 min"
+    },
+    {
+      "category": "Tecnologia",
+      "url": "https://images.unsplash.com/photo-1487017159836-4e23ece2e4cf?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHxtaW5pbWFsJTIwdGVjaG5vbG9neSUyMHdvcmtzcGFjZSUyMGRlc2slMjBsYXB0b3B8ZW58MHx8fHwxNzk2MDY0OTM0fDA&ixlib=rb-4.1.0&q=85",
+      "title": "Lavorare senza distrazioni nell'era dell'iperconnessione",
+      "author": "Davide Conti",
+      "read_time": "7 min"
+    },
+    {
+      "category": "Lifestyle",
+      "url": "https://images.unsplash.com/photo-1621606453029-5656bd7fa6c1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHw0fHxtaW5pbWFsJTIwdGVjaG5vbG9neSUyMHdvcmtzcGFjZSUyMGRlc2slMjBsYXB0b3B8ZW58MHx8fHwxNzk2MDY0OTM0fDA&ixlib=rb-4.1.0&q=85",
+      "title": "Minimalismo caldo: l'estetica dell'essenziale per la casa moderna",
+      "author": "Silvia Ferri",
+      "read_time": "4 min"
+    },
+    {
+      "category": "Cultura",
+      "url": "https://images.unsplash.com/photo-1635621456241-16e4a3a009a0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2Mzl8MHwxfHNlYXJjaHwyfHxlZGl0b3JpYWwlMjBtYWdhemluZSUyMHBvcnRyYWl0JTIwY3VsdHVyZSUyMHRyYXZlbHxlbnwwfHx8fDE3OTYwNjQ5MzB8MA&ixlib=rb-4.1.0&q=85",
+      "title": "La riscoperta della carta stampata tra i lettori della Gen Z",
+      "author": "Alessio Ricci",
+      "read_time": "5 min"
+    }
+  ],
+  "testing_and_data_attributes": {
+    "rule": "Every interactive and crucial information tag MUST have unique kebab-case data-testid",
+    "mandated_test_ids": [
+      "navbar",
+      "nav-home-link",
+      "nav-category-cultura",
+      "nav-category-viaggi",
+      "nav-category-tecnologia",
+      "nav-category-lifestyle",
+      "nav-category-cucina",
+      "nav-about-link",
+      "nav-admin-link",
+      "theme-toggle-btn",
+      "hero-featured-article",
+      "featured-article-title",
+      "featured-article-link",
+      "recent-articles-container",
+      "article-card-[id]",
+      "article-card-title-[id]",
+      "article-detail-container",
+      "article-detail-title",
+      "article-detail-content",
+      "article-detail-category",
+      "article-share-btn",
+      "article-fontsize-toggle",
+      "related-articles-section",
+      "category-page-container",
+      "category-filter-input",
+      "admin-dashboard-container",
+      "admin-article-table",
+      "admin-create-article-btn",
+      "admin-form-title-input",
+      "admin-form-category-select",
+      "admin-form-excerpt-input",
+      "admin-form-content-input",
+      "admin-form-image-input",
+      "admin-form-featured-checkbox",
+      "admin-form-submit-btn",
+      "admin-form-cancel-btn",
+      "admin-edit-btn-[id]",
+      "admin-delete-btn-[id]",
+      "about-page-container"
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Implement in React JS (.js / .jsx), avoiding TypeScript extensions (.tsx).",
+    "Install and verify Lucide icons or use the pre-installed lucide-react (version 0.516.0 is ready).",
+    "Configure Italian as natural editorial language across all UI elements ('Leggi l'articolo', 'Minuti di lettura', 'Condividi', 'Articoli recenti', 'Tutte le categorie', 'Pubblicato il', 'Redazione', 'Salva articolo', 'Elimina').",
+    "Ensure header has background blur/fill (NEVER transparent) so scrolling text under it does not cause collisions.",
+    "Support both initial preloaded seed articles in mock/state/FastAPI and full CRUD operations via API or React client state fallback.",
+    "Include Clerk authentication integration component or toggle fallback so users can seamlessly access Admin panel with or without live clerk credentials.",
+    "Add toast feedback via Sonner on copy link, article create, edit, and delete."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": {
+    "spacing": "Generous editorial layout, minimum p-6 to p-8 in bordered containers",
+    "transitions": "Explicit property transitions like transition-transform duration-200, hover:translate-y-[-2px]",
+    "borders": "1px crisp solid borders in warm sand #E8E2D8 instead of harsh black or blurry heavy drop-shadows",
+    "accessibility": "Contrast WCAG AA standard compliant text on cream paper and dark contrast footer"
+  }
+}

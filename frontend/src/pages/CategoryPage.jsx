@@ -1,0 +1,36 @@
+import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
+import { fetchArticles } from "@/lib/api";
+import { catBySlug } from "@/constants/site";
+import ArticleCard from "@/components/ArticleCard";
+
+export default function CategoryPage({ slug }) {
+  const cat = catBySlug(slug);
+  const [q, setQ] = useState("");
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    const t = setTimeout(() => fetchArticles({ category: slug, q: q || undefined, limit: 60 }).then(setData), 250);
+    return () => clearTimeout(t);
+  }, [slug, q]);
+
+  return (
+    <main className="wrap section" data-testid="category-page-container">
+      <header className="cat-head fade-up">
+        <img src={cat.image} alt={cat.name} className="cat-head-img" />
+        <div>
+          <p className="eyebrow">Category · {data ? data.total : "…"} posts</p>
+          <h1 className="serif-title big" data-testid="category-title">{cat.name}</h1>
+          <p className="lead">{cat.intro}</p>
+          <label className="search-box">
+            <Search size={16} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search in this category…" data-testid="category-filter-input" />
+          </label>
+        </div>
+      </header>
+      {data && data.items.length === 0 && <p className="center muted" data-testid="no-posts-msg">No posts were found.</p>}
+      <div className="post-grid">
+        {data?.items.map((a, i) => <ArticleCard key={a.id} article={a} index={i} />)}
+      </div>
+    </main>
+  );
+}

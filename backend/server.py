@@ -1,93 +1,302 @@
 import asyncio
-from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
 import os
+import re
+import html
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
 import uuid
+from contextlib import suppress
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
 
+import requests
+from dotenv import load_dotenv
+from fastapi import FastAPI, APIRouter, Query, Depends, HTTPException
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, EmailStr
+from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
+from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
+try:
+    from backend.clerk_auth import clerk_router, require_user
+except ModuleNotFoundError:
+    from clerk_auth import clerk_router, require_user
+
+client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
+    "articles": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
+        IndexModel([("slug", ASCENDING)], name="slug", unique=True),
+        IndexModel([("category", ASCENDING), ("created_at", DESCENDING)], name="cat_created"),
+        IndexModel([("created_at", DESCENDING)], name="created_desc"),
     ],
+    "subscribers": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
+    "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
 }
+
+CATEGORIES = ["books", "cinema", "writing", "mind"]
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
+            except Exception as exc:
                 logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# ---------- Roles ----------
+ROLES = ["admin", "member"]
+DEFAULT_ROLE = "member"
+RETIRED_ROLES = {}
+RANK = {r: len(ROLES) - i for i, r in enumerate(ROLES)}
+ENV = "live" if os.environ.get("CLERK_PUBLISHABLE_KEY", "").startswith("pk_live_") else "preview"
+IN_ENV = {"env": {"$in": [ENV, None]}}
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+def effective_role(role) -> str:
+    role = RETIRED_ROLES.get(role, role)
+    return role if role in ROLES else DEFAULT_ROLE
 
-# Add your routes to the router instead of directly to app
+
+def _is_admin_email(user_id: str) -> bool:
+    admins = {e.strip().lower() for e in os.environ.get("ADMIN_EMAIL", "").split(",") if e.strip()}
+    r = requests.get(f"https://api.clerk.com/v1/users/{user_id}", timeout=10,
+                     headers={"Authorization": f"Bearer {os.environ['CLERK_SECRET_KEY']}", "User-Agent": "emergent-app"})
+    r.raise_for_status()
+    return any(e["email_address"].lower() in admins and (e.get("verification") or {}).get("status") == "verified"
+               for e in r.json()["email_addresses"])
+
+
+async def current_member(user: dict = Depends(require_user)) -> dict:
+    uid = user["user_id"]
+    member = await db.users.find_one({"user_id": uid}, {"_id": 0})
+    if member is None or not member.get("role"):
+        role = "admin" if await asyncio.to_thread(_is_admin_email, uid) else DEFAULT_ROLE
+        await db.users.update_one({"user_id": uid, "role": {"$in": [None, ""]}}, {"$set": {"role": role}})
+        member = await db.users.find_one_and_update({"user_id": uid}, {"$setOnInsert": {"user_id": uid, "role": role}},
+                                                    upsert=True, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    if member.get("env") != ENV:
+        await db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
+    return {**member, "env": ENV, "role": effective_role(member["role"])}
+
+
+def require_role(*roles: str):
+    async def check(member: dict = Depends(current_member)) -> dict:
+        if member["role"] not in roles:
+            raise HTTPException(status_code=403, detail="Not allowed")
+        return member
+    return check
+
+# ---------- Models ----------
+class ArticleIn(BaseModel):
+    title: str
+    excerpt: str = ""
+    content: str
+    category: str
+    cover_image: str = ""
+    author: str = "Moonlit Archive"
+    featured: bool = False
+
+
+class Article(ArticleIn):
+    id: str
+    slug: str
+    created_at: str
+    updated_at: str
+    reading_time: int = 1
+
+    @classmethod
+    def from_mongo(cls, doc: dict) -> "Article":
+        doc = {k: v for k, v in doc.items() if k != "_id"}
+        return cls(**doc)
+
+
+class SubscribeIn(BaseModel):
+    email: EmailStr
+
+
+class RoleIn(BaseModel):
+    role: str
+
+
+def slugify(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", html.unescape(text).lower()).strip("-")
+    return s[:80] or uuid.uuid4().hex[:8]
+
+
+def reading_time(content: str) -> int:
+    words = len(re.sub(r"<[^>]+>", " ", content).split())
+    return max(1, round(words / 200))
+
+
+async def unique_slug(title: str, exclude_id: Optional[str] = None) -> str:
+    base = slugify(title)
+    slug, n = base, 2
+    while await db.articles.find_one({"slug": slug, "id": {"$ne": exclude_id}}, {"_id": 1}):
+        slug, n = f"{base}-{n}", n + 1
+    return slug
+
+
+def validate_category(cat: str):
+    if cat not in CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+
+# ---------- Public routes ----------
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Moonlit Archive API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.get("/articles")
+async def list_articles(category: Optional[str] = None, q: Optional[str] = None,
+                        limit: int = Query(30, ge=1, le=100), skip: int = Query(0, ge=0)):
+    query: dict = {}
+    if category:
+        query["category"] = category
+    if q:
+        rx = {"$regex": re.escape(q), "$options": "i"}
+        query["$or"] = [{"title": rx}, {"excerpt": rx}]
+    total = await db.articles.count_documents(query)
+    docs = await db.articles.find(query, {"_id": 0, "content": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    return {"total": total, "items": docs}
 
-# Include the router in the main app
+
+@api_router.get("/articles/{slug}", response_model=Article)
+async def get_article(slug: str):
+    doc = await db.articles.find_one({"slug": slug}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Article not found")
+    return Article.from_mongo(doc)
+
+
+@api_router.post("/subscribe")
+async def subscribe(body: SubscribeIn):
+    await db.subscribers.update_one({"email": body.email.lower()},
+                                    {"$setOnInsert": {"email": body.email.lower(), "created_at": datetime.now(timezone.utc).isoformat()}},
+                                    upsert=True)
+    return {"ok": True}
+
+# ---------- Auth/admin routes ----------
+@api_router.get("/me")
+async def me(member: dict = Depends(current_member)):
+    return {"user_id": member["user_id"], "role": member["role"]}
+
+
+@api_router.post("/articles", response_model=Article)
+async def create_article(body: ArticleIn, admin: dict = Depends(require_role("admin"))):
+    validate_category(body.category)
+    now = datetime.now(timezone.utc).isoformat()
+    art = Article(**body.model_dump(), id=str(uuid.uuid4()), slug=await unique_slug(body.title),
+                  created_at=now, updated_at=now, reading_time=reading_time(body.content))
+    await db.articles.insert_one(art.model_dump())
+    return art
+
+
+@api_router.put("/articles/{article_id}", response_model=Article)
+async def update_article(article_id: str, body: ArticleIn, admin: dict = Depends(require_role("admin"))):
+    validate_category(body.category)
+    existing = await db.articles.find_one({"id": article_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Not found")
+    update = {**body.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat(),
+              "reading_time": reading_time(body.content)}
+    if body.title != existing["title"]:
+        update["slug"] = await unique_slug(body.title, article_id)
+    doc = await db.articles.find_one_and_update({"id": article_id}, {"$set": update},
+                                                projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    return Article.from_mongo(doc)
+
+
+@api_router.delete("/articles/{article_id}")
+async def delete_article(article_id: str, admin: dict = Depends(require_role("admin"))):
+    if (await db.articles.delete_one({"id": article_id})).deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"ok": True}
+
+
+@api_router.get("/subscribers")
+async def list_subscribers(admin: dict = Depends(require_role("admin"))):
+    return await db.subscribers.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+
+
+@api_router.get("/users")
+async def list_users(admin: dict = Depends(require_role("admin"))):
+    people = await db.users.find(IN_ENV, {"_id": 0}).to_list(1000)
+    return {"roles": [r for r in ROLES if RANK[r] <= RANK[admin["role"]]],
+            "users": [{**p, "role": effective_role(p.get("role"))} for p in people]}
+
+
+@api_router.patch("/users/{user_id}/role")
+async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_role("admin"))):
+    if body.role not in ROLES or RANK[body.role] > RANK[admin["role"]]:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    target = await db.users.find_one({"user_id": user_id, **IN_ENV}, {"_id": 0})
+    if target is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    if (effective_role(target.get("role")) == "admin" and body.role != "admin"
+            and await db.users.count_documents({"role": "admin", **IN_ENV}) <= 1):
+        raise HTTPException(status_code=409, detail="Keep at least one admin")
+    await db.users.update_one({"user_id": user_id}, {"$set": {"role": body.role}})
+    return {"user_id": user_id, "role": body.role}
+
+# ---------- Seed ----------
+WP = "https://moonlitarchive.wordpress.com/wp-content/uploads/2026/11"
+SEED = [
+    {
+        "title": "The Master and Margarita: A Journey Between Magic, Faith and Madness",
+        "excerpt": "Some books are read, others are experienced. Mikhail Bulgakov's The Master and Margarita belongs to the latter: a mysterious, whimsical and deeply human novel.",
+        "content_file": "seed_master_margarita.html",
+        "category": "books", "cover_image": f"{WP}/image.png", "featured": True,
+        "created_at": "2026-11-18T14:25:50+00:00",
+    },
+    {
+        "title": "Why Some Films Stay With Us Long After the Credits Roll",
+        "excerpt": "A quiet reflection on the scenes, soundtracks and silences that keep living in our memory long after the screen goes dark.",
+        "content": "<p>There are films we watch, and films that watch us back. Long after the last scene fades, a single image or a line of dialogue keeps returning, like a melody we can't stop humming.</p><h2>The power of a single frame</h2><p>Cinema has a unique way of turning light, music and silence into emotion. Sometimes it is not the plot that stays with us, but a colour, a glance, the rhythm of a scene.</p><p>In this archive I will collect those moments: the frames that changed the way I see stories.</p>",
+        "category": "cinema", "cover_image": "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1200&q=80",
+        "created_at": "2026-11-12T10:00:00+00:00",
+    },
+    {
+        "title": "Notes From a Rainy Afternoon",
+        "excerpt": "Fragments, half-finished sentences and little thoughts written by the window while the city slowly turned grey.",
+        "content": "<p>The rain started just after lunch. I made tea, opened a notebook, and let the words come without forcing them.</p><p>Writing, for me, is a way of collecting moments before they disappear. A smell, a sound, the way the light falls on a page.</p><p>These are the notes I gathered that afternoon: imperfect, honest, and a little bit sleepy.</p>",
+        "category": "writing", "cover_image": "https://images.unsplash.com/photo-1455390582262-044cdead277a?w=1200&q=80",
+        "created_at": "2026-11-08T09:00:00+00:00",
+    },
+    {
+        "title": "The Quiet Psychology of Nostalgia",
+        "excerpt": "Why do we long for places and moments we can never return to? A small exploration of nostalgia and the human mind.",
+        "content": "<p>Nostalgia is a strange feeling: sweet and painful at the same time. Psychologists describe it as a self-relevant, social emotion that helps us find meaning and continuity in our lives.</p><h2>Memory as a shelter</h2><p>When the present feels uncertain, the mind often turns to the past, building a shelter made of familiar songs, smells and faces.</p><p>Perhaps nostalgia is not about going back, but about remembering who we are.</p>",
+        "category": "mind", "cover_image": "https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=1200&q=80",
+        "created_at": "2026-11-03T18:00:00+00:00",
+    },
+]
+
+
+async def seed_articles():
+    if await db.articles.count_documents({}) > 0:
+        return
+    for s in SEED:
+        s = dict(s)
+        content = (ROOT_DIR / s.pop("content_file")).read_text() if "content_file" in s else s.pop("content")
+        art = Article(title=s["title"], excerpt=s["excerpt"], content=content, category=s["category"],
+                      cover_image=s["cover_image"], featured=s.get("featured", False), id=str(uuid.uuid4()),
+                      slug=slugify(s["title"]), created_at=s["created_at"], updated_at=s["created_at"],
+                      reading_time=reading_time(content))
+        await db.articles.insert_one(art.model_dump())
+
+
 app.include_router(api_router)
+app.include_router(clerk_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -97,20 +306,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
 
 @app.on_event("startup")
-async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+async def startup():
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+    for old, new in RETIRED_ROLES.items():
+        await db.users.update_many({"role": old}, {"$set": {"role": new}})
+    await seed_articles()
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()
