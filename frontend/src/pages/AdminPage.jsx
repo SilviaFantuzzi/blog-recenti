@@ -8,6 +8,7 @@ import { API, authed, fetchArticle, fetchArticles } from "@/lib/api";
 import { catBySlug, formatDate } from "@/constants/site";
 import ArticleForm from "@/pages/ArticleForm";
 import UsersPanel from "@/pages/UsersPanel";
+import CommentsPanel from "@/pages/CommentsPanel";
 
 export default function AdminPage() {
   const { getToken } = useAuth();
@@ -79,7 +80,7 @@ export default function AdminPage() {
         <div className="stat"><b data-testid="stat-subscribers">{subs.length}</b><span>Subscribers</span></div>
       </div>
       <div className="tabs">
-        {["posts", "subscribers", "users"].map((t) => (
+        {["posts", "comments", "subscribers", "users"].map((t) => (
           <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)} data-testid={`admin-tab-${t}`}>{t}</button>
         ))}
       </div>
@@ -105,6 +106,7 @@ export default function AdminPage() {
           {subs.map((s) => <div className="admin-row" key={s.email}><span>{s.email}</span><span className="meta">{formatDate(s.created_at)}</span></div>)}
         </div>
       )}
+      {tab === "comments" && <CommentsPanel />}
       {tab === "users" && <UsersPanel />}
     </main>
   );

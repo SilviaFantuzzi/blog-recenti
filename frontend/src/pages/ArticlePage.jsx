@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { fetchArticle, fetchArticles } from "@/lib/api";
 import { catBySlug, formatDate } from "@/constants/site";
 import ArticleCard from "@/components/ArticleCard";
+import Comments from "@/components/Comments";
 
 export default function ArticlePage() {
   const { slug } = useParams();
@@ -39,6 +40,7 @@ export default function ArticlePage() {
           <img src={art.cover_image} alt="" className="article-cover" data-testid="article-cover" />
         )}
         <div className="prose-moon" data-testid="article-detail-content" dangerouslySetInnerHTML={{ __html: art.content }} />
+        <Comments slug={art.slug} />
       </article>
       {related.length > 0 && (
         <section className="wrap section" data-testid="related-articles-section">

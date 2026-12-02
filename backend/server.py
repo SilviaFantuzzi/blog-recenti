@@ -11,9 +11,9 @@ from typing import Optional
 
 import requests
 from dotenv import load_dotenv
-from fastapi import FastAPI, APIRouter, Query, Depends, HTTPException
+from fastapi import FastAPI, APIRouter, Query, Depends, HTTPException, UploadFile, File, Response
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
 from starlette.middleware.cors import CORSMiddleware
 
@@ -22,8 +22,10 @@ load_dotenv(ROOT_DIR / '.env')
 
 try:
     from backend.clerk_auth import clerk_router, require_user
+    from backend.storage import APP_NAME, init_storage, put_object, get_object
 except ModuleNotFoundError:
     from clerk_auth import clerk_router, require_user
+    from storage import APP_NAME, init_storage, put_object, get_object
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -37,9 +39,18 @@ INDEXES: dict[str, list[IndexModel]] = {
     ],
     "subscribers": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
     "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
+    "files": [IndexModel([("storage_path", ASCENDING)], name="storage_path", unique=True)],
+    "comments": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("article_id", ASCENDING), ("status", ASCENDING), ("created_at", ASCENDING)], name="article_status"),
+        IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
+    ],
 }
 
-CATEGORIES = ["books", "cinema", "writing", "mind"]
+IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
+MAX_UPLOAD = 8 * 1024 * 1024
+
+CATEGORIES = ["books", "cinema", "writing", "mind", "science"]
 
 
 async def ensure_indexes() -> None:
@@ -128,6 +139,15 @@ class RoleIn(BaseModel):
     role: str
 
 
+class CommentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class CommentStatusIn(BaseModel):
+    status: str
+
+
 def slugify(text: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", html.unescape(text).lower()).strip("-")
     return s[:80] or uuid.uuid4().hex[:8]
@@ -185,7 +205,65 @@ async def subscribe(body: SubscribeIn):
                                     upsert=True)
     return {"ok": True}
 
+@api_router.get("/files/{path:path}")
+async def get_file(path: str):
+    record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
+    if not record:
+        raise HTTPException(status_code=404, detail="File not found")
+    data, _ = await asyncio.to_thread(get_object, path)
+    return Response(content=data, media_type=record["content_type"], headers={"Cache-Control": "public, max-age=31536000"})
+
+
+@api_router.get("/articles/{slug}/comments")
+async def article_comments(slug: str):
+    art = await db.articles.find_one({"slug": slug}, {"_id": 0, "id": 1})
+    if not art:
+        raise HTTPException(status_code=404, detail="Article not found")
+    return await db.comments.find({"article_id": art["id"], "status": "approved"},
+                                  {"_id": 0, "id": 1, "name": 1, "text": 1, "created_at": 1}).sort("created_at", 1).to_list(500)
+
+
+@api_router.post("/articles/{slug}/comments")
+async def add_comment(slug: str, body: CommentIn):
+    art = await db.articles.find_one({"slug": slug}, {"_id": 0, "id": 1, "title": 1})
+    if not art:
+        raise HTTPException(status_code=404, detail="Article not found")
+    doc = {"id": str(uuid.uuid4()), "article_id": art["id"], "article_slug": slug, "article_title": art["title"],
+           "name": body.name.strip(), "text": body.text.strip(), "status": "pending",
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.comments.insert_one(doc)
+    return {"ok": True, "status": "pending"}
+
 # ---------- Auth/admin routes ----------
+@api_router.post("/upload")
+async def upload_image(file: UploadFile = File(...), admin: dict = Depends(require_role("admin"))):
+    ext = IMAGE_TYPES.get(file.content_type or "")
+    if not ext:
+        raise HTTPException(status_code=400, detail="Only JPG, PNG, GIF or WEBP images")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(status_code=400, detail="Image too large (max 8 MB)")
+    result = await asyncio.to_thread(put_object, f"{APP_NAME}/uploads/{uuid.uuid4()}.{ext}", data, file.content_type)
+    await db.files.insert_one({"id": str(uuid.uuid4()), "storage_path": result["path"], "original_filename": file.filename,
+                               "content_type": file.content_type, "size": result.get("size", len(data)), "is_deleted": False,
+                               "created_at": datetime.now(timezone.utc).isoformat()})
+    return {"url": f"/api/files/{result['path']}"}
+
+
+@api_router.get("/comments")
+async def list_comments(status: str = "pending", admin: dict = Depends(require_role("admin"))):
+    return await db.comments.find({"status": status}, {"_id": 0}).sort("created_at", -1).to_list(500)
+
+
+@api_router.patch("/comments/{comment_id}")
+async def set_comment_status(comment_id: str, body: CommentStatusIn, admin: dict = Depends(require_role("admin"))):
+    if body.status not in ("approved", "rejected", "pending"):
+        raise HTTPException(status_code=400, detail="Invalid status")
+    if (await db.comments.update_one({"id": comment_id}, {"$set": {"status": body.status}})).matched_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"ok": True}
+
+
 @api_router.get("/me")
 async def me(member: dict = Depends(current_member)):
     return {"user_id": member["user_id"], "role": member["role"]}
@@ -315,6 +393,10 @@ async def startup():
     for old, new in RETIRED_ROLES.items():
         await db.users.update_many({"role": old}, {"$set": {"role": new}})
     await seed_articles()
+    try:
+        await asyncio.to_thread(init_storage)
+    except Exception as exc:
+        logging.getLogger(__name__).error("Storage init failed: %s", exc)
 
 
 @app.on_event("shutdown")

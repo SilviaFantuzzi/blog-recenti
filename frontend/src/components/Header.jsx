@@ -3,8 +3,9 @@ import { Link, NavLink } from "react-router-dom";
 import { Show, UserButton } from "@clerk/react";
 import { Menu, X } from "lucide-react";
 import { CATEGORIES } from "@/constants/site";
+import ThemeToggle from "@/components/ThemeToggle";
 
-const links = [{ path: "/", name: "Home", id: "home" }, ...CATEGORIES.map((c) => ({ path: c.path, name: c.slug === "mind" ? "Mind" : c.name, id: c.slug })), { path: "/about", name: "About", id: "about" }];
+const links = [{ path: "/", name: "Home", id: "home" }, ...CATEGORIES.map((c) => ({ path: c.path, name: c.short || (c.slug === "mind" ? "Mind" : c.name), id: c.slug })), { path: "/about", name: "About", id: "about" }];
 
 export default function Header() {
   const [open, setOpen] = useState(false);
@@ -21,6 +22,7 @@ export default function Header() {
           ))}
         </nav>
         <div className="header-actions">
+          <ThemeToggle />
           <Show when="signed-in">
             <Link to="/admin" className="pill-btn small" data-testid="nav-admin-link">Dashboard</Link>
             <UserButton />
