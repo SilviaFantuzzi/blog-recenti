@@ -18,7 +18,7 @@ export default function CategoryPage({ slug }) {
       <header className="cat-head fade-up">
         <img src={cat.image} alt={cat.name} className="cat-head-img" />
         <div>
-          <p className="eyebrow">Category · {data ? data.total : "…"} posts</p>
+          <p className="eyebrow">Category · {data ? `${data.total} ${data.total === 1 ? "post" : "posts"}` : "…"}</p>
           <h1 className="serif-title big" data-testid="category-title">{cat.name}</h1>
           <p className="lead">{cat.intro}</p>
           <label className="search-box">

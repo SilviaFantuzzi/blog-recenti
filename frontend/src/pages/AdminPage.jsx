@@ -9,6 +9,7 @@ import { catBySlug, formatDate } from "@/constants/site";
 import ArticleForm from "@/pages/ArticleForm";
 import UsersPanel from "@/pages/UsersPanel";
 import CommentsPanel from "@/pages/CommentsPanel";
+import SubscribersPanel from "@/pages/SubscribersPanel";
 
 export default function AdminPage() {
   const { getToken } = useAuth();
@@ -100,12 +101,7 @@ export default function AdminPage() {
           ))}
         </div>
       )}
-      {tab === "subscribers" && (
-        <div className="admin-table" data-testid="admin-subscribers-list">
-          {subs.length === 0 && <p className="muted">No subscribers yet.</p>}
-          {subs.map((s) => <div className="admin-row" key={s.email}><span>{s.email}</span><span className="meta">{formatDate(s.created_at)}</span></div>)}
-        </div>
-      )}
+      {tab === "subscribers" && <SubscribersPanel subs={subs} />}
       {tab === "comments" && <CommentsPanel />}
       {tab === "users" && <UsersPanel />}
     </main>

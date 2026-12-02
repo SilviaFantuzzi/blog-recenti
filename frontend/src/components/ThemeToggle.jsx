@@ -5,6 +5,7 @@ export default function ThemeToggle() {
   const [night, setNight] = useState(() => localStorage.getItem("moonlit-theme") === "night");
   useEffect(() => {
     document.documentElement.dataset.theme = night ? "night" : "day";
+    document.documentElement.style.background = night ? "#15131C" : "";
     localStorage.setItem("moonlit-theme", night ? "night" : "day");
   }, [night]);
   return (

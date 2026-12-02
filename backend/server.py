@@ -184,7 +184,7 @@ async def list_articles(category: Optional[str] = None, q: Optional[str] = None,
         query["category"] = category
     if q:
         rx = {"$regex": re.escape(q), "$options": "i"}
-        query["$or"] = [{"title": rx}, {"excerpt": rx}]
+        query["$or"] = [{"title": rx}, {"excerpt": rx}, {"content": rx}]
     total = await db.articles.count_documents(query)
     docs = await db.articles.find(query, {"_id": 0, "content": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     return {"total": total, "items": docs}
@@ -296,8 +296,10 @@ async def update_article(article_id: str, body: ArticleIn, admin: dict = Depends
 
 @api_router.delete("/articles/{article_id}")
 async def delete_article(article_id: str, admin: dict = Depends(require_role("admin"))):
-    if (await db.articles.delete_one({"id": article_id})).deleted_count == 0:
+    if (await db.articles.count_documents({"id": article_id}) == 0):
         raise HTTPException(status_code=404, detail="Not found")
+    await db.articles.delete_one({"id": article_id})
+    await db.comments.update_many({"article_id": article_id}, {"$set": {"status": "deleted"}})
     return {"ok": True}
 
 
@@ -390,6 +392,8 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 @app.on_event("startup")
 async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
+    article_ids = await db.articles.distinct("id")
+    await db.comments.update_many({"article_id": {"$nin": article_ids}, "status": {"$ne": "deleted"}}, {"$set": {"status": "deleted"}})
     for old, new in RETIRED_ROLES.items():
         await db.users.update_many({"role": old}, {"$set": {"role": new}})
     await seed_articles()
