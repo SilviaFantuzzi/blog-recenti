@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "@clerk/react";
 import { toast } from "sonner";
-import { Pencil, Trash2, Plus, Eye } from "lucide-react";
-import { API, authed, fetchArticle, fetchArticles } from "@/lib/api";
+import { Pencil, Trash2, Plus, Eye, Send } from "lucide-react";
+import { API, authed } from "@/lib/api";
 import { catBySlug, formatDate } from "@/constants/site";
 import ArticleForm from "@/pages/ArticleForm";
 import UsersPanel from "@/pages/UsersPanel";
@@ -21,8 +21,9 @@ export default function AdminPage() {
   const [tab, setTab] = useState("posts");
 
   const load = useCallback(async () => {
-    setItems((await fetchArticles({ limit: 100 })).items);
-    setSubs((await axios.get(`${API}/subscribers`, await authed(getToken))).data);
+    const cfg = await authed(getToken);
+    setItems((await axios.get(`${API}/admin/articles`, cfg)).data);
+    setSubs((await axios.get(`${API}/subscribers`, cfg)).data);
   }, [getToken]);
 
   useEffect(() => {
@@ -39,7 +40,7 @@ export default function AdminPage() {
       const cfg = await authed(getToken);
       if (editing.id) await axios.put(`${API}/articles/${editing.id}`, data, cfg);
       else await axios.post(`${API}/articles`, data, cfg);
-      toast.success(editing.id ? "Post updated" : "Post published ♡");
+      toast.success(data.status === "draft" ? "Draft saved ✎" : editing.id ? "Post updated" : "Post published ♡");
       setEditing(null);
       load();
     } catch {
@@ -56,7 +57,15 @@ export default function AdminPage() {
     load();
   };
 
-  const edit = async (a) => setEditing(await fetchArticle(a.slug));
+  const getFull = async (a) => (await axios.get(`${API}/admin/articles/${a.id}`, await authed(getToken))).data;
+  const edit = async (a) => setEditing(await getFull(a));
+  const publishNow = async (a) => {
+    const full = await getFull(a);
+    await axios.put(`${API}/articles/${a.id}`, { ...full, status: "published" }, await authed(getToken));
+    toast.success("Post published ♡");
+    load();
+  };
+  const drafts = items.filter((a) => a.status === "draft").length;
 
   if (role === null) return <main className="wrap section muted">Loading…</main>;
   if (role !== "admin") return (
@@ -77,7 +86,8 @@ export default function AdminPage() {
         <button className="pill-btn" onClick={() => setEditing({})} data-testid="admin-create-article-btn"><Plus size={16} /> New post</button>
       </div>
       <div className="stats">
-        <div className="stat"><b data-testid="stat-posts">{items.length}</b><span>Posts</span></div>
+        <div className="stat"><b data-testid="stat-posts">{items.length - drafts}</b><span>Published</span></div>
+        <div className="stat"><b data-testid="stat-drafts">{drafts}</b><span>Drafts</span></div>
         <div className="stat"><b data-testid="stat-subscribers">{subs.length}</b><span>Subscribers</span></div>
       </div>
       <div className="tabs">
@@ -92,9 +102,14 @@ export default function AdminPage() {
               <img src={a.cover_image} alt="" />
               <div className="admin-row-main">
                 <p className="admin-row-title" dangerouslySetInnerHTML={{ __html: a.title }} />
-                <p className="meta">{catBySlug(a.category)?.name} · {formatDate(a.created_at)}</p>
+                <p className="meta">
+                  {a.status === "draft" && <span className="draft-badge" data-testid={`draft-badge-${a.slug}`}>Draft</span>}
+                  {catBySlug(a.category)?.name} · {a.status === "draft" ? `last edited ${formatDate(a.updated_at)}` : formatDate(a.created_at)}
+                </p>
               </div>
-              <Link to={`/post/${a.slug}`} className="icon-btn" data-testid={`admin-view-btn-${a.slug}`}><Eye size={15} /></Link>
+              {a.status === "draft"
+                ? <button className="icon-btn" onClick={() => publishNow(a)} data-testid={`admin-publish-btn-${a.slug}`}><Send size={15} /> Publish</button>
+                : <Link to={`/post/${a.slug}`} className="icon-btn" data-testid={`admin-view-btn-${a.slug}`}><Eye size={15} /></Link>}
               <button className="icon-btn" onClick={() => edit(a)} data-testid={`admin-edit-btn-${a.slug}`}><Pencil size={15} /></button>
               <button className="icon-btn danger" onClick={() => remove(a)} data-testid={`admin-delete-btn-${a.slug}`}><Trash2 size={15} /></button>
             </div>

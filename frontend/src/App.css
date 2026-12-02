@@ -266,3 +266,5 @@ html[data-theme="night"] body::after {
 @keyframes twinkle { from { opacity: 0.15; } to { opacity: 0.8; } }
 html[data-theme="night"] #root { position: relative; z-index: 1; }
 html[data-theme="night"] .post-card, html[data-theme="night"] .welcome, html[data-theme="night"] .about { position: relative; }
+.draft-badge { display: inline-block; font-family: "Karla", sans-serif; font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--sand); color: var(--cocoa); margin-right: 8px; vertical-align: middle; }
+.form-actions { flex-wrap: wrap; }

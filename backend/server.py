@@ -116,6 +116,7 @@ class ArticleIn(BaseModel):
     cover_image: str = ""
     author: str = "Moonlit Archive"
     featured: bool = False
+    status: str = "published"
 
 
 class Article(ArticleIn):
@@ -153,9 +154,17 @@ def slugify(text: str) -> str:
     return s[:80] or uuid.uuid4().hex[:8]
 
 
+def plain_text(content: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", content))).strip()
+
+
 def reading_time(content: str) -> int:
-    words = len(re.sub(r"<[^>]+>", " ", content).split())
+    words = len(plain_text(content).split())
     return max(1, round(words / 200))
+
+
+PUBLISHED = {"status": {"$in": ["published", None]}}
+LIST_FIELDS = {"_id": 0, "content": 0, "content_text": 0}
 
 
 async def unique_slug(title: str, exclude_id: Optional[str] = None) -> str:
@@ -170,6 +179,11 @@ def validate_category(cat: str):
     if cat not in CATEGORIES:
         raise HTTPException(status_code=400, detail="Invalid category")
 
+
+def validate_status(status: str):
+    if status not in ("published", "draft"):
+        raise HTTPException(status_code=400, detail="Invalid status")
+
 # ---------- Public routes ----------
 @api_router.get("/")
 async def root():
@@ -179,20 +193,20 @@ async def root():
 @api_router.get("/articles")
 async def list_articles(category: Optional[str] = None, q: Optional[str] = None,
                         limit: int = Query(30, ge=1, le=100), skip: int = Query(0, ge=0)):
-    query: dict = {}
+    query: dict = {**PUBLISHED}
     if category:
         query["category"] = category
     if q:
-        rx = {"$regex": re.escape(q), "$options": "i"}
-        query["$or"] = [{"title": rx}, {"excerpt": rx}, {"content": rx}]
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query["$or"] = [{"title": rx}, {"excerpt": rx}, {"content_text": rx}]
     total = await db.articles.count_documents(query)
-    docs = await db.articles.find(query, {"_id": 0, "content": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    docs = await db.articles.find(query, LIST_FIELDS).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     return {"total": total, "items": docs}
 
 
 @api_router.get("/articles/{slug}", response_model=Article)
 async def get_article(slug: str):
-    doc = await db.articles.find_one({"slug": slug}, {"_id": 0})
+    doc = await db.articles.find_one({"slug": slug, **PUBLISHED}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Article not found")
     return Article.from_mongo(doc)
@@ -216,7 +230,7 @@ async def get_file(path: str):
 
 @api_router.get("/articles/{slug}/comments")
 async def article_comments(slug: str):
-    art = await db.articles.find_one({"slug": slug}, {"_id": 0, "id": 1})
+    art = await db.articles.find_one({"slug": slug, **PUBLISHED}, {"_id": 0, "id": 1})
     if not art:
         raise HTTPException(status_code=404, detail="Article not found")
     return await db.comments.find({"article_id": art["id"], "status": "approved"},
@@ -225,7 +239,7 @@ async def article_comments(slug: str):
 
 @api_router.post("/articles/{slug}/comments")
 async def add_comment(slug: str, body: CommentIn):
-    art = await db.articles.find_one({"slug": slug}, {"_id": 0, "id": 1, "title": 1})
+    art = await db.articles.find_one({"slug": slug, **PUBLISHED}, {"_id": 0, "id": 1, "title": 1})
     if not art:
         raise HTTPException(status_code=404, detail="Article not found")
     doc = {"id": str(uuid.uuid4()), "article_id": art["id"], "article_slug": slug, "article_title": art["title"],
@@ -269,24 +283,42 @@ async def me(member: dict = Depends(current_member)):
     return {"user_id": member["user_id"], "role": member["role"]}
 
 
+@api_router.get("/admin/articles")
+async def admin_list_articles(admin: dict = Depends(require_role("admin"))):
+    return await db.articles.find({}, LIST_FIELDS).sort("created_at", -1).to_list(1000)
+
+
+@api_router.get("/admin/articles/{article_id}", response_model=Article)
+async def admin_get_article(article_id: str, admin: dict = Depends(require_role("admin"))):
+    doc = await db.articles.find_one({"id": article_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Not found")
+    return Article.from_mongo(doc)
+
+
 @api_router.post("/articles", response_model=Article)
 async def create_article(body: ArticleIn, admin: dict = Depends(require_role("admin"))):
     validate_category(body.category)
+    validate_status(body.status)
     now = datetime.now(timezone.utc).isoformat()
     art = Article(**body.model_dump(), id=str(uuid.uuid4()), slug=await unique_slug(body.title),
                   created_at=now, updated_at=now, reading_time=reading_time(body.content))
-    await db.articles.insert_one(art.model_dump())
+    await db.articles.insert_one({**art.model_dump(), "content_text": plain_text(body.content)})
     return art
 
 
 @api_router.put("/articles/{article_id}", response_model=Article)
 async def update_article(article_id: str, body: ArticleIn, admin: dict = Depends(require_role("admin"))):
     validate_category(body.category)
+    validate_status(body.status)
     existing = await db.articles.find_one({"id": article_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Not found")
-    update = {**body.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat(),
-              "reading_time": reading_time(body.content)}
+    now = datetime.now(timezone.utc).isoformat()
+    update = {**body.model_dump(), "updated_at": now, "reading_time": reading_time(body.content),
+              "content_text": plain_text(body.content)}
+    if existing.get("status") == "draft" and body.status == "published":
+        update["created_at"] = now
     if body.title != existing["title"]:
         update["slug"] = await unique_slug(body.title, article_id)
     doc = await db.articles.find_one_and_update({"id": article_id}, {"$set": update},
@@ -392,11 +424,13 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 @app.on_event("startup")
 async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
+    await seed_articles()
     article_ids = await db.articles.distinct("id")
+    async for d in db.articles.find({"content_text": {"$exists": False}}, {"_id": 0, "id": 1, "content": 1}):
+        await db.articles.update_one({"id": d["id"]}, {"$set": {"content_text": plain_text(d["content"])}})
     await db.comments.update_many({"article_id": {"$nin": article_ids}, "status": {"$ne": "deleted"}}, {"$set": {"status": "deleted"}})
     for old, new in RETIRED_ROLES.items():
         await db.users.update_many({"role": old}, {"$set": {"role": new}})
-    await seed_articles()
     try:
         await asyncio.to_thread(init_storage)
     except Exception as exc:
