@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 4 covered search that ignores HTML tags, and the draft feature (save as draft, publish, unpublish, quick publish), plus regression checks. Backend: all 35 pytest tests pass (12 new plus 23 earlier ones). Frontend: every requested flow works end to end in the UI. There are no critical issues. Three minor gaps are listed below.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST/PUT /api/articles", "issue": "The backend accepts status='published' with empty content. The 'Publish requires content' rule exists only in ArticleForm, so the quick Publish button (and any API caller) can publish an empty post."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminPage.publishNow", "issue": "admin-publish-btn-<slug> PUTs {...full, status:'published'} without checking content. A draft saved with only a title goes live as an empty post. It should check content (or rely on a backend 400) and show a toast error.", "selector": "[data-testid^='admin-publish-btn-']", "priority": "MEDIUM"},
+      {"component": "AdminPage.save toast", "issue": "Publishing an existing draft from the edit form shows the toast 'Post updated' instead of 'Post published'. The toast should check initial status draft → published.", "selector": "[data-testid='admin-form-submit-btn']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin posts list", "issues": ["Draft rows have no preview or view action, so the admin cannot see how a draft will look before publishing (optional enhancement)."]}
+    ]
+  },
+  "passed": [
+    "Search: in both the UI and the API, q=strong/src/img return 0 and q=bulgakov returns 1. Header search goes to /search and shows '0 posts found' for strong and '1 post found' for bulgakov. List responses do not include content or content_text.",
+    "New post: Publish with only a title shows the toast 'Write some content first' and the form stays open. Save draft with only a title shows the toast 'Draft saved ✎', and draft-badge and admin-publish-btn appear. stat-drafts goes 0→1 and stat-posts stays 5.",
+    "A draft is hidden from home Latest, /books, /search, and the category API. /post/<slug> shows article-not-found. Draft comments GET and POST return 404.",
+    "Editing a draft shows 'Save draft' and 'Publish'. Publish makes the post the first link in home 'Latest from the Archive' (created_at is reset). Stats become 0 drafts and 6 posts.",
+    "Editing a published post shows 'Unpublish & save as draft' and 'Update'. Unpublish brings the badge back, and the public page shows not found.",
+    "Quick publish (admin-publish-btn) shows the toast 'Post published ♡', the view button appears, and the public page loads.",
+    "Admin endpoints: GET /api/admin/articles and /api/admin/articles/{id} return 401 without a token, and an unknown id returns 404. An invalid status returns 400 on both POST and PUT. The default status is published.",
+    "Regression: seeded posts are still public. Editing a seeded post opens with the right title and buttons (cancelled, no change). UI delete works."
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter4_drafts_search.py", "/app/backend/tests/test_iter3_search_delete_subs.py", "/app/backend/tests/test_blog_features.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Check for content in publishNow (AdminPage), or better, have the backend return 400 when status='published' and plain_text(content) is empty and there is no <img>.",
+    "Show the 'Post published' toast when an existing draft is published from the edit form.",
+    "Still open from iteration 3: comments PATCH can bring back 'deleted' comments, there is no Sign in link on mobile under 520px, and the header search overflows on mobile."
+  ],
+  "critical_code_review_comments": [
+    "In AdminPage, publishNow, edit and remove have no try/catch, so a failed request gives no error toast.",
+    "plain_text() runs html.unescape after removing tags, so an escaped '&lt;strong&gt;' in body text becomes '<strong>' in content_text. That is harmless, but it is not stripped.",
+    "Unpublishing and then publishing again resets created_at each time, so a re-published old post jumps to the top. Confirm this is intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter4_drafts_search.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% of requested flows (2 minor gaps)"},
+  "seed_data_creation": "Nothing left behind. Created and deleted 6 TEST posts in pytest and 1 TEST_UI post in the UI. The database has 0 TEST_ articles and still has 5 posts (seeded and existing). No comments were created (the POST to the draft slug returned 404).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin token: conftest.admin_session_token(). UI sign-in: python /app/backend/tests/make_ticket.py gives a single-use ticket; go to /sign-in?__clerk_ticket=<t>. Content editor: [data-testid=admin-form-content-editor] [contenteditable=true]. Run pytest from /app/backend (pytest.ini uses xdist)."
+}

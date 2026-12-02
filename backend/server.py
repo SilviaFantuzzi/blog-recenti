@@ -180,9 +180,11 @@ def validate_category(cat: str):
         raise HTTPException(status_code=400, detail="Invalid category")
 
 
-def validate_status(status: str):
+def validate_status(status: str, content: str = ""):
     if status not in ("published", "draft"):
         raise HTTPException(status_code=400, detail="Invalid status")
+    if status == "published" and not plain_text(content) and "<img" not in content:
+        raise HTTPException(status_code=400, detail="Write some content before publishing")
 
 # ---------- Public routes ----------
 @api_router.get("/")
@@ -273,7 +275,7 @@ async def list_comments(status: str = "pending", admin: dict = Depends(require_r
 async def set_comment_status(comment_id: str, body: CommentStatusIn, admin: dict = Depends(require_role("admin"))):
     if body.status not in ("approved", "rejected", "pending"):
         raise HTTPException(status_code=400, detail="Invalid status")
-    if (await db.comments.update_one({"id": comment_id}, {"$set": {"status": body.status}})).matched_count == 0:
+    if (await db.comments.update_one({"id": comment_id, "status": {"$ne": "deleted"}}, {"$set": {"status": body.status}})).matched_count == 0:
         raise HTTPException(status_code=404, detail="Not found")
     return {"ok": True}
 
@@ -299,7 +301,7 @@ async def admin_get_article(article_id: str, admin: dict = Depends(require_role(
 @api_router.post("/articles", response_model=Article)
 async def create_article(body: ArticleIn, admin: dict = Depends(require_role("admin"))):
     validate_category(body.category)
-    validate_status(body.status)
+    validate_status(body.status, body.content)
     now = datetime.now(timezone.utc).isoformat()
     art = Article(**body.model_dump(), id=str(uuid.uuid4()), slug=await unique_slug(body.title),
                   created_at=now, updated_at=now, reading_time=reading_time(body.content))
@@ -310,7 +312,7 @@ async def create_article(body: ArticleIn, admin: dict = Depends(require_role("ad
 @api_router.put("/articles/{article_id}", response_model=Article)
 async def update_article(article_id: str, body: ArticleIn, admin: dict = Depends(require_role("admin"))):
     validate_category(body.category)
-    validate_status(body.status)
+    validate_status(body.status, body.content)
     existing = await db.articles.find_one({"id": article_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Not found")

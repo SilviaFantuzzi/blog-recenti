@@ -26,3 +26,7 @@ Theme before first paint (no flash), brighter stars, hide comments of deleted po
 - Mobile: sign-in in mobile menu, full-width header search
 ## Backlog
 Search ignoring HTML tags, block moderation of deleted comments, clipboard error handling
+## Iteration 4 (Dec 2026)
+- Search on plain text (content_text field, backfilled at startup)
+- Drafts: status draft/published, admin endpoints /api/admin/articles, quick publish, unpublish; publishing requires content
+- Production: https://blog-recenti.emergent.host (republish needed for new changes)

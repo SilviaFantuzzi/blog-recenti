@@ -40,11 +40,11 @@ export default function AdminPage() {
       const cfg = await authed(getToken);
       if (editing.id) await axios.put(`${API}/articles/${editing.id}`, data, cfg);
       else await axios.post(`${API}/articles`, data, cfg);
-      toast.success(data.status === "draft" ? "Draft saved ✎" : editing.id ? "Post updated" : "Post published ♡");
+      toast.success(data.status === "draft" ? "Draft saved ✎" : editing.id && editing.status !== "draft" ? "Post updated" : "Post published ♡");
       setEditing(null);
       load();
-    } catch {
-      toast.error("Could not save the post");
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Could not save the post");
     } finally {
       setSaving(false);
     }
@@ -61,7 +61,11 @@ export default function AdminPage() {
   const edit = async (a) => setEditing(await getFull(a));
   const publishNow = async (a) => {
     const full = await getFull(a);
-    await axios.put(`${API}/articles/${a.id}`, { ...full, status: "published" }, await authed(getToken));
+    try {
+      await axios.put(`${API}/articles/${a.id}`, { ...full, status: "published" }, await authed(getToken));
+    } catch (e) {
+      return toast.error(e.response?.data?.detail || "Could not publish");
+    }
     toast.success("Post published ♡");
     load();
   };
