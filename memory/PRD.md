@@ -11,3 +11,10 @@ React (CRA) + FastAPI + MongoDB. Emergent-managed Clerk auth (email+Google). ADM
 - Seeded real WP post (Master and Margarita) + 3 sample posts
 ## Backlog
 P1: image upload for covers, rich text editor, comments. P2: tags, search page, dark "moonlit" mode, newsletter emails.
+## Iteration 2 (Dec 2026)
+- Image upload (Emergent object storage, /api/upload admin, /api/files public), Quill rich editor with inline images
+- Night mode toggle (localStorage), reader comments with admin moderation (pending/approved/rejected)
+- New category Scientific Curiosities (/scientific-curiosities, slug science) with generated tile
+- Desktop nav on a single line (mobile menu below 1100px)
+## Backlog
+Theme before first paint (no flash), brighter stars, hide comments of deleted posts, drop-cap tweak, "1 posts" plural

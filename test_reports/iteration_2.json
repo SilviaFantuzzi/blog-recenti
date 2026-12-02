@@ -1,0 +1,49 @@
+{
+  "summary": "Full test of iteration-2 features: image upload (cover + inline), Quill rich editor, night mode, comment moderation, Scientific Curiosities category, plus admin post CRUD deferred from iteration 1. Backend: 16/16 pytest pass. Frontend: every requested flow passed in the UI as the Clerk test admin (sign-in ticket). No functional bugs found. Only small design and code-quality notes.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/articles/{id}", "issue": "Deleting a post leaves its comments in db.comments. Pending ones still show in the admin queue with a link to a post that no longer exists."},
+      {"endpoint": "POST /api/upload", "issue": "The type check trusts the client's Content-Type and does not look at the file bytes. The whole file is read into memory before the 8 MB check. Admin-only, so the risk is low."},
+      {"endpoint": "POST /api/articles/{slug}/comments", "issue": "Anyone can post with no rate limit or spam guard (no honeypot or captcha). Since comments start as pending, spam can only flood the admin queue."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Night mode (all pages)", "issues": ["The 'starry sky' is only 5 one-pixel radial-gradient dots on body, so you can barely see it. Add a denser repeating star layer or a subtle twinkle.", "No theme script runs before the first paint, so a night-mode reload briefly flashes the day theme. The theme is only set in ThemeToggle's useEffect. Add an inline script in public/index.html that sets html[data-theme] from localStorage."]},
+      {"screen": "Article page (.prose-moon)", "issues": ["The drop cap (p:first-of-type::first-letter) also applies when the first paragraph starts with bold text or comes after a heading. A new post got a lowercase bold 'b' drop cap.", "Inline images are forced to width:100%, so small uploaded images get blown up and blurry. Use max-width:100% instead."]},
+      {"screen": "Category header", "issues": ["Says '1 POSTS'. It should use the singular for one post."]},
+      {"screen": "Mobile header 390px", "issues": ["'Sign in' wraps onto two lines next to the theme toggle. Add white-space: nowrap."]}
+    ]
+  },
+  "passed": [
+    "Home has 5 category tiles. tile-science links to /scientific-curiosities and its image loads (naturalWidth 1024). nav-science-link is visible and navigates.",
+    "The /scientific-curiosities page lists 'Why Starlight Is a Message From the Past'.",
+    "theme-toggle-btn sets html[data-theme=night] and localStorage moonlit-theme=night, and both persist after reload. Home, category, article, comments, admin dashboard and the admin form (including the Quill toolbar) are readable in night mode. Mobile has no horizontal overflow.",
+    "The article page shows Anna's approved comment, Comments (1). Submitting name and text shows the toast 'will appear once approved' and clears the text box. The pending comment is not shown.",
+    "Admin comments tab: the pending TEST comment is listed. Approve removes it from pending and it appears on the article. Reject from the Approved filter hides it on the article. Anna is still shown.",
+    "New post: chose the science category, cover upload through admin-form-cover-file-input showed the preview from /api/files/... (loaded at 400px), H2 heading and bold from the toolbar, inline image through the toolbar file chooser inserted as an <img> under /api/files. Publish shows the post on home with the uploaded cover. The article renders the h2, the strong text and both images.",
+    "Edit loads the saved content (strong and img) and cover preview. Changing the title shows 'Post updated' and a new slug row. Delete confirms and removes the row.",
+    "Backend checks: upload returns 401 without a token and 400 for text/plain; a PNG upload is then served from /api/files with the image/png content type and correct bytes; an unknown file returns 404. GET /api/comments and PATCH return 401 without a token. PATCH returns 400 for a bad status and 404 for an unknown id. Commenting on an unknown slug returns 404 and empty fields return 422. Category science is accepted and an invalid category returns 400. Create, get, update and delete all persist."
+  ],
+  "test_report_links": ["/app/backend/tests/test_blog_features.py", "/app/backend/tests/conftest.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "(Optional) Make the night-mode starry sky easier to see, and set the theme before first paint to stop the day-theme flash.",
+    "(Optional) Delete or ignore comments when their post is deleted.",
+    "(Optional) Fix the drop cap and inline image width in .prose-moon, the '1 POSTS' plural, and the mobile 'Sign in' wrap."
+  ],
+  "critical_code_review_comments": [
+    "In CommentsPanel.act and AdminPage.remove there is no try/catch. A failed PATCH or DELETE gives no error toast and throws an unhandled rejection.",
+    "In Comments.jsx, the initial GET has no error handling.",
+    "Uploaded files are never cleaned up when a cover is replaced or a post is deleted. There is no delete path for db.files.",
+    "Article content is rendered as raw HTML from Quill. That is fine for admin-only authoring, but consider sanitizing it (DOMPurify) as defense in depth."
+  ],
+  "updated_files": ["/app/backend/tests/conftest.py", "/app/backend/tests/test_blog_features.py", "/app/backend/tests/make_ticket.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Nothing left behind. Created and deleted 2 TEST posts (one from pytest, one from the UI). Two TEST comments were created and set to rejected: one is orphaned because its pytest post was deleted, the other is on notes-from-a-rainy-afternoon. Three small test PNGs are left in object storage because there is no delete endpoint. Seeded posts and Anna's comment are unchanged.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin token: conftest.admin_session_token() uses CLERK_SECRET_KEY and looks up admin+clerk_test@example.com. UI sign-in: run `python /app/backend/tests/make_ticket.py > /tmp/ticket.txt`, then open /sign-in?__clerk_ticket=<ticket> in Playwright. Tickets are single-use, so make a new one for each browser run. Add `import asyncio` in Playwright scripts when using dialog handlers."
+}
