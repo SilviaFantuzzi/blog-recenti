@@ -49,6 +49,7 @@ body { background: var(--paper); color: var(--ink); font-family: "Karla", sans-s
 .menu-btn { display: none; color: var(--cocoa); }
 .nav-mobile { display: flex; flex-direction: column; gap: 14px; padding: 16px 24px 24px; border-top: 1px solid var(--line); }
 @media (max-width: 1100px) {
+  .nav-desktop { display: none; }
   .menu-btn { display: block; }
 }
 
@@ -232,7 +233,14 @@ html[data-theme="night"] .rich-editor .ql-picker-options { background: var(--car
 .header-search { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--sand); border-radius: 999px; background: var(--card); color: var(--muted); animation: fadeUp 0.25s ease both; }
 .header-search input { width: 190px; background: transparent; outline: none; color: var(--ink); font-size: 0.88rem; }
 .header-search button { color: var(--muted); display: inline-flex; }
-@media (max-width: 520px) { .header-search input { width: 120px; } .nav-link.subtle { display: none; } }
+@media (max-width: 520px) {
+  .header-search input { width: 90px; }
+  .nav-link.subtle { display: none; }
+  .brand { font-size: 1.3rem; }
+  .header-actions { gap: 8px; }
+  .header-search { position: absolute; left: 12px; right: 12px; top: 14px; z-index: 5; }
+  .header-search input { flex: 1; width: auto; }
+}
 .subs-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .subs-actions p { margin-right: auto; }
 

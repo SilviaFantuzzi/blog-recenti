@@ -42,6 +42,9 @@ export default function Header() {
           {links.map((l) => (
             <NavLink key={l.id} to={l.path} end className={navCls} onClick={() => setOpen(false)} data-testid={`mobile-nav-${l.id}-link`}>{l.name}</NavLink>
           ))}
+          <Show when="signed-out">
+            <NavLink to="/sign-in" className={navCls} onClick={() => setOpen(false)} data-testid="mobile-nav-signin-link">Sign in</NavLink>
+          </Show>
         </nav>
       )}
     </header>

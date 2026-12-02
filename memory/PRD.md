@@ -18,3 +18,11 @@ P1: image upload for covers, rich text editor, comments. P2: tags, search page, 
 - Desktop nav on a single line (mobile menu below 1100px)
 ## Backlog
 Theme before first paint (no flash), brighter stars, hide comments of deleted posts, drop-cap tweak, "1 posts" plural
+## Iteration 3 (Dec 2026)
+- Night mode: no flash (inline script in index.html), twinkling star layer
+- Global header search (/search, matches title/excerpt/content)
+- Deleted posts mark their comments status=deleted (hidden from admin)
+- Subscribers: CSV export + copy all emails
+- Mobile: sign-in in mobile menu, full-width header search
+## Backlog
+Search ignoring HTML tags, block moderation of deleted comments, clipboard error handling

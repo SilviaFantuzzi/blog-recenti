@@ -1,0 +1,49 @@
+{
+  "summary": "Iteration 3 covered night mode (no flash, star layer), header and global search, deleting a post now hiding its comments, the subscribers CSV export and copy, and regression checks. Backend: all 23 pytest tests pass (7 new plus 16 earlier ones). Frontend: all requested flows work. I found and fixed one regression: on screens 1100px wide or narrower, the desktop nav was still showing, which made the mobile page 876px wide at a 390px viewport. Two small mobile header issues are still open.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/articles?q=", "issue": "The regex also runs on the raw HTML in content, so HTML tag names count as matches. Searching 'img', 'src' or 'strong' returns 'The Master and Margarita' only because of its HTML markup. Match on text with the tags stripped (for example a plain-text field saved on create and update) or use a Mongo text index."},
+      {"endpoint": "PATCH /api/comments/{id}", "issue": "A comment marked 'deleted' can still be set back to pending or approved, which brings back an orphan comment. The handler should return 404 or 409 when the comment's status is 'deleted'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Header (mobile <=1100px)", "issue": "FIXED by testing agent. The latest App.css change removed `.nav-desktop { display: none; }` from the @media (max-width:1100px) block. Desktop nav links were showing next to the hamburger and the page overflowed sideways (scrollWidth 876 at 390px). After the fix, scrollWidth is 390.", "selector": ".nav-desktop", "priority": "HIGH"},
+      {"component": "Header (mobile <520px)", "issue": "'Sign in' is hidden by `.nav-link.subtle {display:none}` at max-width 520px and is not in the mobile menu, so a phone user has no way to reach /sign-in from the UI.", "selector": "[data-testid='nav-signin-link']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Header search open on mobile (390px)", "issues": ["When the search form is open (about 192px wide), the page is 515px wide and the theme toggle and menu buttons are pushed off screen. On small screens, hide the brand or the other actions while search is open, or show the search as a full-width row under the header."]},
+      {"screen": "SubscribersPanel copy", "issues": ["copyAll shows the success toast even when navigator.clipboard is missing (`?.` leaves it undefined), and it has no try/catch if writeText rejects."]}
+    ]
+  },
+  "passed": [
+    "Night mode with no flash: with localStorage moonlit-theme=night, at DOMContentLoaded (before React mounts, #root empty) html[data-theme]=night and body background is rgb(21,19,28).",
+    "Stars: body::before is fixed, z-index 0, 16 radial-gradient stars, opacity 0.85. body::after has the twinkle animation. #root has z-index 1. Header search and theme toggle can be clicked in night mode, and the stars show in the screenshot.",
+    "Header search: header-search-btn opens header-search-input. Enter goes to /search?q=starlight and shows '1 post found' with 1 card, and the header input closes. 'the' gives '5 posts found' across all 5 categories. Re-searching from search-page-input works. 'qqzzxx' gives '0 posts found' plus no-posts-msg. A blank query shows 'What are you looking for?'. Clicking a result opens the article.",
+    "Content search: a word that appears only in a new post's body was found through the header search in the UI and through the API. A test with 2 posts (books and science) shows search works across categories. Regex special characters are handled safely.",
+    "Delete hides comments: created a post in the UI, commented on it publicly, and saw the comment in the admin pending tab. After deleting the post, the comment is not in the pending, approved or rejected filters. The API check (pytest) also passed.",
+    "Subscribers tab shows '2 subscribers'. Export CSV downloads moonlit-subscribers-2026-12-02.csv with the header \"email\",\"subscribed_on\" and 2 rows, then shows a toast. Copy puts 2 emails on the clipboard and shows a toast. stat-subscribers=2. /api/subscribers returns 401 without a token.",
+    "Regression: the category eyebrow says 'Category · 1 post'. The theme toggle switches back to day and saves it. The article page comments section is present. Admin create and delete work. The earlier 16 pytest tests still pass."
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter3_search_delete_subs.py", "/app/backend/tests/test_blog_features.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Check the App.css fix I applied (restored .nav-desktop{display:none} in the 1100px media query).",
+    "Add a Sign in link to the mobile menu, or stop hiding it below 520px.",
+    "Make the open header search fit on mobile; at 390px it pushes the toggle and menu off screen.",
+    "(Minor) Run search on text with the HTML tags stripped, so tag names don't count as matches.",
+    "(Minor) Block PATCH on comments whose status is 'deleted'. Add a try/catch to the clipboard copy and only show the toast on success."
+  ],
+  "critical_code_review_comments": [
+    "The startup migration in server.py marks every comment whose article_id is not in the current list of article ids as 'deleted'. That is fine, but it loads all article ids into memory on every boot.",
+    "The CSV export does not guard against formula injection: an email starting with = + - @ could run as a formula in Excel. Risk is low because emails are validated, but prefixing those values with ' is safer.",
+    "Earlier review notes still apply: CommentsPanel.act and AdminPage.remove have no try/catch."
+  ],
+  "updated_files": ["/app/frontend/src/App.css", "/app/backend/tests/test_iter3_search_delete_subs.py"],
+  "success_rate": {"backend": "100%", "frontend": "92% (1 regression fixed by me, mobile sign-in still missing)"},
+  "seed_data_creation": "Nothing left behind. Created and deleted 4 TEST posts (3 from pytest, 1 from the UI). The 2 TEST comments on those posts now have status 'deleted'. No subscribers were created; the 2 existing test_t1_* subscribers are from earlier runs. Seeded posts are unchanged.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin token: conftest.admin_session_token(). UI sign-in: run `python /app/backend/tests/make_ticket.py > /tmp/ticket.txt`, then read /tmp/ticket.txt in Playwright and go to /sign-in?__clerk_ticket=<t> (tickets are single-use). Wait for the page to load before setting localStorage moonlit-theme, otherwise ThemeToggle's effect may overwrite it."
+}
