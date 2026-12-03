@@ -38,11 +38,11 @@ export default function ArticleForm({ initial, onSave, onCancel, saving }) {
     }
   };
 
-  const submit = (e, status = "published") => {
+  const submit = (e, status = "published", opts) => {
     e.preventDefault();
     if (!f.title.trim()) return toast.error("Give your post a title first");
     if (status === "published" && !f.content.replace(/<[^>]+>/g, "").trim() && !f.content.includes("<img")) return toast.error("Write some content first");
-    onSave({ ...f, status });
+    onSave({ ...f, status }, opts);
   };
 
   return (
@@ -76,6 +76,11 @@ export default function ArticleForm({ initial, onSave, onCancel, saving }) {
       <label className="check"><input type="checkbox" checked={f.featured} onChange={set("featured")} data-testid="admin-form-featured-checkbox" /> Featured post</label>
       <div className="form-actions">
         <button type="button" className="pill-btn ghost" onClick={onCancel} data-testid="admin-form-cancel-btn">Cancel</button>
+        {initial?.status !== "published" && (
+          <button type="button" className="pill-btn ghost" disabled={saving || uploading} onClick={(e) => submit(e, "draft", { preview: true })} data-testid="admin-form-preview-btn">
+            Save & preview
+          </button>
+        )}
         <button type="button" className="pill-btn ghost" disabled={saving || uploading} onClick={(e) => submit(e, "draft")} data-testid="admin-form-draft-btn">
           {initial?.status === "published" ? "Unpublish & save as draft" : "Save draft"}
         </button>

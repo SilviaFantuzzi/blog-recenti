@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Link2 } from "lucide-react";
-import { toast } from "sonner";
 import { fetchArticle, fetchArticles } from "@/lib/api";
-import { catBySlug, formatDate } from "@/constants/site";
+import { catBySlug } from "@/constants/site";
 import ArticleCard from "@/components/ArticleCard";
+import ArticleBody from "@/components/ArticleBody";
 import Comments from "@/components/Comments";
 
 export default function ArticlePage() {
@@ -25,21 +24,11 @@ export default function ArticlePage() {
   if (missing) return <main className="wrap section center" data-testid="article-not-found"><h1 className="serif-title">Post not found</h1><Link to="/" className="read-more">← Back home</Link></main>;
   if (!art) return <main className="wrap section center muted">Loading…</main>;
   const cat = catBySlug(art.category);
-  const copy = () => { navigator.clipboard?.writeText(window.location.href); toast.success("Link copied ♡"); };
 
   return (
     <main data-testid="article-detail-container">
       <article className="wrap narrow section fade-up">
-        {cat && <Link to={cat.path} className="eyebrow" data-testid="article-detail-category">{cat.name}</Link>}
-        <h1 className="article-title" data-testid="article-detail-title" dangerouslySetInnerHTML={{ __html: art.title }} />
-        <div className="article-meta">
-          <span className="meta">{formatDate(art.created_at)} · by {art.author} · {art.reading_time} min read</span>
-          <button className="icon-btn" onClick={copy} data-testid="article-share-btn"><Link2 size={15} /> Copy link</button>
-        </div>
-        {art.cover_image && !art.content.includes(art.cover_image.split("?")[0]) && (
-          <img src={art.cover_image} alt="" className="article-cover" data-testid="article-cover" />
-        )}
-        <div className="prose-moon" data-testid="article-detail-content" dangerouslySetInnerHTML={{ __html: art.content }} />
+        <ArticleBody art={art} />
         <Comments slug={art.slug} />
       </article>
       {related.length > 0 && (

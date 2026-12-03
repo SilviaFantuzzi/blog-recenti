@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "@clerk/react";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ import SubscribersPanel from "@/pages/SubscribersPanel";
 
 export default function AdminPage() {
   const { getToken } = useAuth();
+  const navigate = useNavigate();
   const [role, setRole] = useState(null);
   const [items, setItems] = useState([]);
   const [subs, setSubs] = useState([]);
@@ -34,12 +35,14 @@ export default function AdminPage() {
     })().catch(() => setRole("error"));
   }, [getToken, load]);
 
-  const save = async (data) => {
+  const save = async (data, opts) => {
     setSaving(true);
     try {
       const cfg = await authed(getToken);
-      if (editing.id) await axios.put(`${API}/articles/${editing.id}`, data, cfg);
-      else await axios.post(`${API}/articles`, data, cfg);
+      const saved = editing.id
+        ? (await axios.put(`${API}/articles/${editing.id}`, data, cfg)).data
+        : (await axios.post(`${API}/articles`, data, cfg)).data;
+      if (opts?.preview) return navigate(`/admin/preview/${saved.id}`);
       toast.success(data.status === "draft" ? "Draft saved ✎" : editing.id && editing.status !== "draft" ? "Post updated" : "Post published ♡");
       setEditing(null);
       load();
@@ -112,7 +115,10 @@ export default function AdminPage() {
                 </p>
               </div>
               {a.status === "draft"
-                ? <button className="icon-btn" onClick={() => publishNow(a)} data-testid={`admin-publish-btn-${a.slug}`}><Send size={15} /> Publish</button>
+                ? <>
+                    <Link to={`/admin/preview/${a.id}`} className="icon-btn" data-testid={`admin-preview-btn-${a.slug}`}><Eye size={15} /> Preview</Link>
+                    <button className="icon-btn" onClick={() => publishNow(a)} data-testid={`admin-publish-btn-${a.slug}`}><Send size={15} /> Publish</button>
+                  </>
                 : <Link to={`/post/${a.slug}`} className="icon-btn" data-testid={`admin-view-btn-${a.slug}`}><Eye size={15} /></Link>}
               <button className="icon-btn" onClick={() => edit(a)} data-testid={`admin-edit-btn-${a.slug}`}><Pencil size={15} /></button>
               <button className="icon-btn danger" onClick={() => remove(a)} data-testid={`admin-delete-btn-${a.slug}`}><Trash2 size={15} /></button>

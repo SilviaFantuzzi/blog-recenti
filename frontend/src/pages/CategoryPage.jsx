@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { fetchArticles } from "@/lib/api";
 import { catBySlug } from "@/constants/site";
 import ArticleCard from "@/components/ArticleCard";
+import BookShelf from "@/components/BookShelf";
 
 export default function CategoryPage({ slug }) {
   const cat = catBySlug(slug);
@@ -27,6 +28,7 @@ export default function CategoryPage({ slug }) {
           </label>
         </div>
       </header>
+      {slug === "books" && data && !q && <BookShelf books={data.items} />}
       {data && data.items.length === 0 && <p className="center muted" data-testid="no-posts-msg">No posts were found.</p>}
       <div className="post-grid">
         {data?.items.map((a, i) => <ArticleCard key={a.id} article={a} index={i} />)}
