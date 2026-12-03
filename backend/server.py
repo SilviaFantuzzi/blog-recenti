@@ -364,12 +364,27 @@ async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_rol
 
 # ---------- Seed ----------
 WP = "https://moonlitarchive.wordpress.com/wp-content/uploads/2026/11"
+MASTER_COVER = "https://customer-assets-gfyr7b9c.emergentagent.net/job_blog-recenti--12nsacfj/artifacts/0bbb51b07279ac9a_il%20maestro%20e%20margherita.jpg"
+WP_HOST = "moonlitarchive.wordpress.com"
+WP_FIGURE = re.compile(r"<figure[^>]*>(?:(?!</figure>).)*" + re.escape(WP_HOST) + r"(?:(?!</figure>).)*</figure>", re.S)
+
+
+async def fix_dead_wp_images():
+    # The old WordPress media is gone (HTTP 410): swap covers and drop dead inline figures.
+    async for d in db.articles.find({"$or": [{"cover_image": {"$regex": re.escape(WP_HOST)}}, {"content": {"$regex": re.escape(WP_HOST)}}]}, {"_id": 0}):
+        content = WP_FIGURE.sub("", d["content"])
+        cover = d["cover_image"]
+        if WP_HOST in cover:
+            cover = MASTER_COVER if "master" in d["slug"] else ""
+        await db.articles.update_one({"id": d["id"]}, {"$set": {"cover_image": cover, "content": content, "content_text": plain_text(content)}})
+
+
 SEED = [
     {
         "title": "The Master and Margarita: A Journey Between Magic, Faith and Madness",
         "excerpt": "Some books are read, others are experienced. Mikhail Bulgakov's The Master and Margarita belongs to the latter: a mysterious, whimsical and deeply human novel.",
         "content_file": "seed_master_margarita.html",
-        "category": "books", "cover_image": f"{WP}/image.png", "featured": True,
+        "category": "books", "cover_image": MASTER_COVER, "featured": True,
         "created_at": "2026-11-18T14:25:50+00:00",
     },
     {
@@ -397,11 +412,12 @@ SEED = [
 
 
 async def seed_articles():
+    await fix_dead_wp_images()
     if await db.articles.count_documents({}) > 0:
         return
     for s in SEED:
         s = dict(s)
-        content = (ROOT_DIR / s.pop("content_file")).read_text() if "content_file" in s else s.pop("content")
+        content = WP_FIGURE.sub("", (ROOT_DIR / s.pop("content_file")).read_text()) if "content_file" in s else s.pop("content")
         art = Article(title=s["title"], excerpt=s["excerpt"], content=content, category=s["category"],
                       cover_image=s["cover_image"], featured=s.get("featured", False), id=str(uuid.uuid4()),
                       slug=slugify(s["title"]), created_at=s["created_at"], updated_at=s["created_at"],
