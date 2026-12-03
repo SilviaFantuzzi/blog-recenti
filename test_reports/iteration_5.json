@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 5 frontend-only testing covered share buttons, the reading progress bar, the Books 'My Bookshelf' section and draft preview, plus regression checks on comments, night mode and header search. All requested flows work in the UI at desktop 1920x1080. No critical issues were found. One test post and one test comment were created and then deleted; the database has 5 articles and no TEST_ data.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DraftPreview.publish", "issue": "preview-publish-btn PUTs status='published' without checking content, so a draft that has only a title can be published as an empty post from the preview page. This is the same gap reported for admin-publish-btn in iteration 4. The backend should reject a publish with empty content.", "selector": "[data-testid='preview-publish-btn']", "priority": "MEDIUM"},
+      {"component": "ArticleBody copy", "issue": "article-share-btn calls navigator.clipboard?.writeText without await or catch, so it shows 'Link copied' even when copying fails. ShareButtons handles this correctly. There are now two 'Copy link' buttons on the article page (in the meta row and in the share row); consider removing one.", "selector": "[data-testid='article-share-btn']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "passed": [
+    "Share: share-buttons sits after article-detail-content and before comments-section. share-facebook-btn opens facebook.com/sharer/sharer.php?u=<encoded url>. share-whatsapp-btn opens wa.me/?text=<encoded 'Title — Moonlit Archive ☾ url'>. share-instagram-btn without navigator.share copies the URL and shows the toast 'Link copied — paste it in your Instagram story or bio ♡'; with navigator.share it calls share({title, url}). share-copy-btn copies the URL and shows the toast 'Link copied ♡'. The section looks right in day and night mode.",
+    "Reading progress: data-progress is 0 at the top, 55 in the middle and 100 when the end of the article reaches the share section; scaleX follows the value. The bar is absent on /, /books, /search and /admin/preview.",
+    "Bookshelf: /books shows bookshelf-section with shelf-book-<slug>, the cover image loads, and clicking it goes to /post/<slug>. The section is hidden while typing in category-filter-input and comes back when the input is cleared. It does not appear on /cinema. A newly published book post appeared on the shelf (2 books).",
+    "Draft preview: in a new post, 'Save & preview' (admin-form-preview-btn) saves a draft and navigates to /admin/preview/<id>. The page shows preview-bar ('Draft preview — ... once published'), the title, content and cover, and preview-card-section with the homepage card. The public API returns 404 for the draft slug. preview-back-btn goes to /admin. admin-preview-btn-<slug> opens the same preview. preview-publish-btn shows the toast 'Post published ♡' and returns to /admin, where admin-view-btn appears and /post/<slug> loads publicly. Previewing a published post shows 'Preview — ...' with no publish button. An invalid id shows preview-error. Signed out, /admin/preview/<id> redirects to /sign-in.",
+    "Regression: posting a comment shows the toast 'Thank you! Your comment will appear once approved ♡' (moderation). theme-toggle-btn switches night and day. Header search for 'bulgakov' goes to /search?q=bulgakov and shows '1 post found'."
+  ],
+  "test_report_links": ["/app/backend/tests/cleanup_iter5.py"],
+  "action_items": [
+    "Block publishing with empty content in DraftPreview.publish, or better, in the backend PUT/POST when status='published'.",
+    "Optional: make ArticleBody's copy-link button async with error handling, or remove it now that ShareButtons has a Copy link button.",
+    "Still open from earlier iterations: the publish toast when publishing a draft from the edit form, the comments PATCH revive issue, and mobile header issues."
+  ],
+  "critical_code_review_comments": [
+    "ReadingProgress uses el.offsetTop, which is measured from the offsetParent. It works now, but it breaks if an ancestor becomes position:relative. getBoundingClientRect().top + scrollY is more robust.",
+    "In ShareButtons, the Instagram button cannot really share to Instagram on desktop; it falls back to copying the link. That is acceptable but worth noting to the user."
+  ],
+  "updated_files": ["/app/backend/tests/cleanup_iter5.py"],
+  "success_rate": {"backend": "skipped (frontend only)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Created 1 post 'TEST_Preview Iter5 Post' (id e8c496be-03f8-4459-a4ad-e0106682566a) and 1 comment by TEST_Reader on it. Both were deleted by id: the post via DELETE /api/articles/{id}, and the comment via a Mongo delete_one by its id because there is no API to delete a comment. Afterwards: 5 articles, 0 TEST_ articles, seeded posts untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To sign in through the UI, run python /app/backend/tests/make_ticket.py and open /sign-in?__clerk_ticket=<t>. A new post's category defaults to books. Comments go to moderation (pending). Stub window.open and navigator.clipboard with add_init_script to test the share buttons. Screenshots can look washed out because of the fade-up animation; this is not a bug."
+}
