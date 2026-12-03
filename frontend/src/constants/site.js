@@ -23,7 +23,7 @@ export const catBySlug = (slug) => CATEGORIES.find((c) => c.slug === slug);
 export const IMAGES = {
   sleeping: "https://customer-assets-4nw71qhi.emergentagent.net/job_0a202afe-15ab-440a-bffa-2b0936d6b296/artifacts/0ce4a3c52e9e871e_Incollato%2016-11-2026%20alle%2021%3A41%3A31.png",
   looking: "https://customer-assets-4nw71qhi.emergentagent.net/job_0a202afe-15ab-440a-bffa-2b0936d6b296/artifacts/425cd969be1333e7_Incollato%2016-11-2026%20alle%2021%3A41%3A01.png",
-  hero: `${WP}/02-hero-lillustrazione-della-ragazza-con-il-gatto-il-titolo-welcome-to-moonlit-archive-e-il-pulsante-discover-more.jpeg?w=1600`,
+  hero: "https://static.prod-images.emergentagent.com/jobs/7d81fde7-0dfd-40b1-8321-33d30b1b8cf9/images/b211c1cf71258dfd8d8b480f0c8dff34cb99588d0ecf889fcf7e39821fe8ab41.jpeg",
 };
 
 export const formatDate = (iso) =>
