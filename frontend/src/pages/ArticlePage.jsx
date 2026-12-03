@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { fetchArticle, fetchArticles } from "@/lib/api";
 import { catBySlug } from "@/constants/site";
 import ArticleCard from "@/components/ArticleCard";
 import ArticleBody from "@/components/ArticleBody";
 import Comments from "@/components/Comments";
+import ShareButtons from "@/components/ShareButtons";
+import ReadingProgress from "@/components/ReadingProgress";
 
 export default function ArticlePage() {
   const { slug } = useParams();
   const [art, setArt] = useState(null);
   const [missing, setMissing] = useState(false);
   const [related, setRelated] = useState([]);
+  const bodyRef = useRef(null);
 
   useEffect(() => {
     setArt(null); setMissing(false);
@@ -27,8 +30,10 @@ export default function ArticlePage() {
 
   return (
     <main data-testid="article-detail-container">
+      <ReadingProgress target={bodyRef} />
       <article className="wrap narrow section fade-up">
-        <ArticleBody art={art} />
+        <div ref={bodyRef}><ArticleBody art={art} /></div>
+        <ShareButtons title={art.title} />
         <Comments slug={art.slug} />
       </article>
       {related.length > 0 && (
