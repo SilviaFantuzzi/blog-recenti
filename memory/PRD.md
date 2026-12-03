@@ -30,3 +30,7 @@ Search ignoring HTML tags, block moderation of deleted comments, clipboard error
 - Search on plain text (content_text field, backfilled at startup)
 - Drafts: status draft/published, admin endpoints /api/admin/articles, quick publish, unpublish; publishing requires content
 - Production: https://blog-recenti.emergent.host (republish needed for new changes)
+## Iteration 5 (Dec 2026)
+- Category tiles replaced with user's images; new categories Travel Journal (/travel-journal, travel) and The Miscellany (/the-miscellany, misc)
+- Avatars: sleeping girl in Welcome, looking girl in About; nav single line >=1300px
+- Production domain: https://moonlitearchive.com

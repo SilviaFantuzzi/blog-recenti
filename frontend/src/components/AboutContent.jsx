@@ -1,3 +1,4 @@
+import { IMAGES } from "@/constants/site";
 const sections = [
   ["Books & Literature", "I'm fascinated by the worlds hidden between the pages of a book: unforgettable characters, beautiful writing, unexpected perspectives, and stories that stay with us long after we've finished reading. Literature is one of my favourite ways to explore different lives, emotions, and ways of thinking."],
   ["Cinema & Visual Arts", "I love the magic of cinema and its ability to turn images, music, and words into unforgettable experiences. From timeless classics to contemporary discoveries, I'm interested in the stories behind the screen, the emotions they awaken, and the artistic details that make each film unique."],
@@ -8,6 +9,7 @@ const sections = [
 export default function AboutContent() {
   return (
     <div className="about" data-testid="about-content">
+      <img src={IMAGES.looking} alt="Girl with her black cat" className="about-avatar" data-testid="about-avatar" />
       <h2 className="serif-title center">A Little About Me ☾</h2>
       <p className="lead center">The person behind the pages, the photographs, and the endless curiosity.</p>
       <p>Hello, and welcome to my little corner of the world!</p>

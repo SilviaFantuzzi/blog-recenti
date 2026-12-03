@@ -50,7 +50,7 @@ INDEXES: dict[str, list[IndexModel]] = {
 IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
 MAX_UPLOAD = 8 * 1024 * 1024
 
-CATEGORIES = ["books", "cinema", "writing", "mind", "science"]
+CATEGORIES = ["books", "cinema", "writing", "mind", "science", "travel", "misc"]
 
 
 async def ensure_indexes() -> None:
