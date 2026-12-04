@@ -34,3 +34,7 @@ Search ignoring HTML tags, block moderation of deleted comments, clipboard error
 - Category tiles replaced with user's images; new categories Travel Journal (/travel-journal, travel) and The Miscellany (/the-miscellany, misc)
 - Avatars: sleeping girl in Welcome, looking girl in About; nav single line >=1300px
 - Production domain: https://moonlitearchive.com
+## Iteration 6 (Dec 2026)
+- Share buttons (Instagram via native share/copy, Facebook, WhatsApp, copy), reading progress bar
+- Books "My Bookshelf", draft preview /admin/preview/:id, promo video at /promo/moonlit-archive-promo.mp4 (scripts/promo_video.py)
+- Notion sync (backend/notion_sync.py, NOTION_CONNECTION_ID): admin tab Notion -> "Copy my blog to Notion" creates page "Moonlit Archive ☾ Blog" + Articles DB (Name, Category, Status, Excerpt, Author, Cover, Featured) and exports posts; "Sync from Notion" imports/updates posts (Notion images re-hosted in object storage). NOT yet run against real Notion (write must be triggered by user, ideally on production).

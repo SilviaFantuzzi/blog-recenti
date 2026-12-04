@@ -300,3 +300,8 @@ html[data-theme="night"] .preview-bar { background: #D9BE9C; color: #1A1720; }
 .share-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--sand); background: var(--card); color: var(--cocoa); font-size: 0.86rem; transition: transform 0.2s, background-color 0.2s, color 0.2s; }
 .share-btn:hover { transform: translateY(-2px); background: var(--cocoa); color: var(--paper); }
 .comments { margin-top: 48px; border-top: 0; }
+.notion-panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
+.notion-panel .about-sub { margin: 0; }
+.notion-steps { list-style: decimal; padding-left: 1.3em; line-height: 1.9; color: var(--ink); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

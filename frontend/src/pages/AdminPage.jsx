@@ -10,6 +10,7 @@ import ArticleForm from "@/pages/ArticleForm";
 import UsersPanel from "@/pages/UsersPanel";
 import CommentsPanel from "@/pages/CommentsPanel";
 import SubscribersPanel from "@/pages/SubscribersPanel";
+import NotionPanel from "@/pages/NotionPanel";
 
 export default function AdminPage() {
   const { getToken } = useAuth();
@@ -98,7 +99,7 @@ export default function AdminPage() {
         <div className="stat"><b data-testid="stat-subscribers">{subs.length}</b><span>Subscribers</span></div>
       </div>
       <div className="tabs">
-        {["posts", "comments", "subscribers", "users"].map((t) => (
+        {["posts", "notion", "comments", "subscribers", "users"].map((t) => (
           <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)} data-testid={`admin-tab-${t}`}>{t}</button>
         ))}
       </div>
@@ -127,6 +128,7 @@ export default function AdminPage() {
         </div>
       )}
       {tab === "subscribers" && <SubscribersPanel subs={subs} />}
+      {tab === "notion" && <NotionPanel onSynced={load} />}
       {tab === "comments" && <CommentsPanel />}
       {tab === "users" && <UsersPanel />}
     </main>

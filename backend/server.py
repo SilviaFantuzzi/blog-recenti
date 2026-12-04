@@ -23,9 +23,11 @@ load_dotenv(ROOT_DIR / '.env')
 try:
     from backend.clerk_auth import clerk_router, require_user
     from backend.storage import APP_NAME, init_storage, put_object, get_object
+    from backend import notion_sync as ns
 except ModuleNotFoundError:
     from clerk_auth import clerk_router, require_user
     from storage import APP_NAME, init_storage, put_object, get_object
+    import notion_sync as ns
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -423,6 +425,173 @@ async def seed_articles():
                       slug=slugify(s["title"]), created_at=s["created_at"], updated_at=s["created_at"],
                       reading_time=reading_time(content))
         await db.articles.insert_one(art.model_dump())
+
+
+# ---------- Notion sync ----------
+CAT_NAMES = {"books": "Books", "cinema": "Cinema", "writing": "The Writing Room", "mind": "Thoughts & Psychology",
+             "science": "Scientific Curiosities", "travel": "Travel Journal", "misc": "The Miscellany"}
+CAT_BY_NAME = {v.lower(): k for k, v in CAT_NAMES.items()}
+
+
+class NotionIn(BaseModel):
+    site_url: str = ""
+
+
+def _notion_error(exc: Exception):
+    raise HTTPException(status_code=502, detail=f"Notion error: {exc}")
+
+
+async def _rehost(url: str) -> str:
+    source_key = url.split("?")[0]
+    known = await db.files.find_one({"source_key": source_key, "is_deleted": False}, {"_id": 0, "storage_path": 1})
+    if known:
+        return f"/api/files/{known['storage_path']}"
+    async with ns.httpx.AsyncClient(timeout=60) as client:
+        r = await client.get(url)
+    r.raise_for_status()
+    ctype = r.headers.get("content-type", "image/jpeg").split(";")[0]
+    ext = IMAGE_TYPES.get(ctype, "jpg")
+    result = await asyncio.to_thread(put_object, f"{APP_NAME}/uploads/{uuid.uuid4()}.{ext}", r.content, ctype)
+    await db.files.insert_one({"id": str(uuid.uuid4()), "storage_path": result["path"], "original_filename": "notion-image", "source_key": source_key,
+                               "content_type": ctype, "size": len(r.content), "is_deleted": False,
+                               "created_at": datetime.now(timezone.utc).isoformat()})
+    return f"/api/files/{result['path']}"
+
+
+def _abs(url: str, site_url: str) -> str:
+    return f"{site_url.rstrip('/')}{url}" if url.startswith("/") else url
+
+
+def _article_props(a: dict, site_url: str) -> dict:
+    props = {
+        "Name": {"title": ns._rt(html.unescape(re.sub(r"<[^>]+>", "", a["title"])))},
+        "Category": {"select": {"name": CAT_NAMES.get(a["category"], "Books")}},
+        "Status": {"select": {"name": "Draft" if a.get("status") == "draft" else "Published"}},
+        "Excerpt": {"rich_text": ns._rt(html.unescape(re.sub(r"<[^>]+>", "", a.get("excerpt") or "")))},
+        "Author": {"rich_text": ns._rt(a.get("author") or "Moonlit Archive")},
+        "Featured": {"checkbox": bool(a.get("featured"))},
+    }
+    if a.get("cover_image"):
+        props["Cover"] = {"url": _abs(a["cover_image"], site_url)}
+    return props
+
+
+async def _export_article(a: dict, database_id: str, site_url: str) -> str:
+    blocks = ns.html_to_blocks(a["content"], site_url.rstrip("/"))
+    body = {"parent": {"database_id": database_id}, "properties": _article_props(a, site_url), "children": blocks[:100]}
+    if a.get("cover_image"):
+        body["cover"] = {"type": "external", "external": {"url": _abs(a["cover_image"], site_url)}}
+    page = await ns.notion("POST", "/pages", json=body)
+    for i in range(100, len(blocks), 100):
+        await ns.notion("PATCH", f"/blocks/{page['id']}/children", json={"children": blocks[i:i + 100]})
+    await db.articles.update_one({"id": a["id"]}, {"$set": {"notion_page_id": page["id"]}})
+    return page["id"]
+
+
+async def _create_parent_page() -> dict:
+    body = {"properties": {"title": {"title": ns._rt("Moonlit Archive ☾ Blog")}}, "icon": {"type": "emoji", "emoji": "🌙"},
+            "children": [{"object": "block", "type": "paragraph", "paragraph": {"rich_text": ns._rt(
+                "Write and edit your blog posts in the Articles database below. Set Status to Published, then click "
+                "'Sync from Notion' in your blog dashboard.")}}]}
+    try:
+        return await ns.notion("POST", "/pages", json={"parent": {"type": "workspace", "workspace": True}, **body})
+    except ns.ConnectorError:
+        found = await ns.notion("POST", "/search", json={"filter": {"property": "object", "value": "page"}, "page_size": 50})
+        top = next((p for p in found["results"] if p.get("parent", {}).get("type") == "workspace"), None)
+        if not top:
+            raise
+        return await ns.notion("POST", "/pages", json={"parent": {"page_id": top["id"]}, **body})
+
+
+@api_router.get("/notion/status")
+async def notion_status(admin: dict = Depends(require_role("admin"))):
+    cfg = await db.settings.find_one({"key": "notion"}, {"_id": 0}) or {}
+    return {"available": bool(os.environ.get("NOTION_CONNECTION_ID")), "connected": bool(cfg.get("database_id")),
+            "page_url": cfg.get("page_url"), "last_sync": cfg.get("last_sync"), "last_result": cfg.get("last_result")}
+
+
+@api_router.post("/notion/setup")
+async def notion_setup(body: NotionIn, admin: dict = Depends(require_role("admin"))):
+    cfg = await db.settings.find_one({"key": "notion"}, {"_id": 0})
+    try:
+        if not cfg:
+            page = await _create_parent_page()
+            dbase = await ns.notion("POST", "/databases", json={
+                "parent": {"type": "page_id", "page_id": page["id"]}, "is_inline": True,
+                "title": ns._rt("Articles"), "icon": {"type": "emoji", "emoji": "✒️"},
+                "properties": {
+                    "Name": {"title": {}},
+                    "Category": {"select": {"options": [{"name": n} for n in CAT_NAMES.values()]}},
+                    "Status": {"select": {"options": [{"name": "Published", "color": "green"}, {"name": "Draft", "color": "yellow"}]}},
+                    "Excerpt": {"rich_text": {}}, "Author": {"rich_text": {}}, "Cover": {"url": {}}, "Featured": {"checkbox": {}},
+                }})
+            cfg = {"key": "notion", "database_id": dbase["id"], "page_url": page.get("url")}
+            await db.settings.insert_one({**cfg})
+        exported = 0
+        async for a in db.articles.find({"notion_page_id": {"$exists": False}}, {"_id": 0}):
+            await _export_article(a, cfg["database_id"], body.site_url)
+            exported += 1
+    except ns.ConnectorError as exc:
+        _notion_error(exc)
+    return {"ok": True, "exported": exported, "page_url": cfg.get("page_url")}
+
+
+@api_router.post("/notion/sync")
+async def notion_sync_now(admin: dict = Depends(require_role("admin"))):
+    cfg = await db.settings.find_one({"key": "notion"}, {"_id": 0})
+    if not cfg:
+        raise HTTPException(status_code=400, detail="Connect Notion first")
+    created = updated = skipped = 0
+    try:
+        rows, cursor = [], None
+        while True:
+            q = {"page_size": 100, **({"start_cursor": cursor} if cursor else {})}
+            data = await ns.notion("POST", f"/databases/{cfg['database_id']}/query", json=q)
+            rows += data["results"]
+            if not data.get("has_more"):
+                break
+            cursor = data["next_cursor"]
+        for row in rows:
+            props = row["properties"]
+            title = ns.prop_text(props, "Name")
+            if not title or row.get("archived"):
+                skipped += 1
+                continue
+            content = await ns.blocks_to_html(row["id"], _rehost)
+            status = "draft" if ns.prop_text(props, "Status").lower() != "published" else "published"
+            if status == "published" and not plain_text(content) and "<img" not in content:
+                status = "draft"
+            cover = ns.prop_text(props, "Cover")
+            pc = row.get("cover") or {}
+            if pc.get("type") == "file":
+                cover = await _rehost(pc["file"]["url"])
+            elif pc.get("type") == "external" and not cover:
+                cover = pc["external"]["url"]
+            existing = await db.articles.find_one({"notion_page_id": row["id"]}, {"_id": 0})
+            if existing and existing.get("cover_image") and cover.endswith(existing["cover_image"]):
+                cover = existing["cover_image"]
+            fields = {"title": title, "excerpt": ns.prop_text(props, "Excerpt"), "content": content,
+                      "category": CAT_BY_NAME.get(ns.prop_text(props, "Category").lower(), "misc"),
+                      "cover_image": cover, "author": ns.prop_text(props, "Author") or "Moonlit Archive",
+                      "featured": bool(ns.prop_text(props, "Featured")), "status": status,
+                      "reading_time": reading_time(content), "content_text": plain_text(content),
+                      "updated_at": datetime.now(timezone.utc).isoformat()}
+            if existing:
+                if existing["title"] != title:
+                    fields["slug"] = await unique_slug(title, existing["id"])
+                if existing.get("status") == "draft" and status == "published":
+                    fields["created_at"] = fields["updated_at"]
+                await db.articles.update_one({"id": existing["id"]}, {"$set": fields})
+                updated += 1
+            else:
+                await db.articles.insert_one({**fields, "id": str(uuid.uuid4()), "slug": await unique_slug(title),
+                                              "created_at": fields["updated_at"], "notion_page_id": row["id"]})
+                created += 1
+    except ns.ConnectorError as exc:
+        _notion_error(exc)
+    result = {"created": created, "updated": updated, "skipped": skipped}
+    await db.settings.update_one({"key": "notion"}, {"$set": {"last_sync": datetime.now(timezone.utc).isoformat(), "last_result": result}})
+    return result
 
 
 app.include_router(api_router)
