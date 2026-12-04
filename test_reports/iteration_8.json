@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 8: tested the itinerary place photos, the Dream Destinations wishlist (API, admin tab, Travel page), and auto-updating of the bundled Berlin post. Everything requested passes. Backend: 22/22 pytest pass (iter8 plus iter6/iter7 regression). Berlin places[0] photo is empty; places[1] and places[2] have s3.amazonaws.com photos that load (200). GET /travel/wishlist is public. POST and DELETE return 401 without a token. Adding Kyoto geocodes correctly. An invalid city gives 400 with a clear message. Pydantic rejects bad input with 422. Deleting an unknown id gives 404. Delete is a soft delete and the city leaves the list. Bundled post checks: after a restart with no file change it is not duplicated and updated_at is unchanged. When the seed file changed and the article was untouched, the content updated. When the file changed after a simulated admin edit, the content was not overwritten. The file and DB were restored exactly afterwards. Frontend: on the Berlin post, itinerary-photo-1 and -2 show as 64px thumbnails, place 0 shows the moon placeholder, and the marker popup shows a 180x100 photo. In the admin wishlist tab, adding Kyoto shows a success toast, adds the row and clears the inputs. 'zzqqxx' shows an error toast with the backend message. Deleting shows a 'removed' toast and the row disappears. On /travel-journal the wishlist section is hidden when the list is empty. With a city it shows the map, one star pin, a chip, and a popup with city and note. Travel map, gallery and lightbox (1/8 -> 2/8, close) still work.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/travel/wishlist", "issue": "No duplicate check: the same city can be added more than once."},
+      {"endpoint": "ensure_bundled_posts (auto-update)", "issue": "Only content, content_text, reading_time and places are updated. Title, excerpt and cover changes in the seed file's front matter are ignored for an existing post."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Wishlist delete", "issue": "WishlistPanel.remove has no try/catch, so a failed DELETE gives an unhandled promise rejection and no error toast. There is also no confirm step before deleting.", "affected_selectors": ["wishlist-delete-btn-<id>"]}
+    ],
+    "design_issues": [
+      {"screen": "Berlin itinerary list", "issues": ["Place 3's address shows as 'first garden path on the left, Bülowstraße 69a, Kreuzberg'. The whole Address line, directions included, is used as the address. This is content, not a code bug."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter8_wishlist_places.py", "/app/backend/tests/iter8_autoupdate.py", "/app/test_reports/pytest/pytest_iter8.xml"],
+  "action_items": [
+    "Optional: add try/catch and an error toast to WishlistPanel.remove",
+    "Optional: stop duplicate wishlist cities",
+    "Optional: let the bundled-post auto-update also refresh title, excerpt and cover from the front matter"
+  ],
+  "critical_code_review_comments": [
+    "WishlistPanel.remove: unhandled rejection when the API fails",
+    "add_wish does not de-duplicate cities",
+    "ItineraryMap/WishlistMap: fine. Photo popups are conditional and the empty state returns null."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter6_travel.py (expected Berlin photo count changed 6 -> 8 because the bundled post now has 2 café photos)", "/app/backend/tests/test_iter8_wishlist_places.py (new)", "/app/backend/tests/iter8_autoupdate.py (new helper)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Added 2 'Kyoto, Japan' wishlist entries (one via API, one via UI) and soft-deleted both. The active wishlist is empty again. Both remain in db.wishlist with is_deleted=true, because delete is a soft delete. For the auto-update check, the Berlin seed file, article doc and bundled_seeds doc were backed up, modified and restored exactly; updated_at is back to 2026-12-04T02:37:50.750599+00:00.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest from /app/backend/tests (xdist is configured). For the bundled auto-update check, use iter8_autoupdate.py backup -> append to the seed md -> restart backend -> check -> admin_edit -> change again -> restart -> check -> restore -> restart. Make a UI admin session with python make_ticket.py, then open /sign-in?__clerk_ticket=<t>; each ticket works once. Geocode results are cached in db.geocache, so a repeated invalid city returns instantly and its toast may be gone within 4s."
+}

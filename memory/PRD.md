@@ -49,3 +49,7 @@ Search ignoring HTML tags, block moderation of deleted comments, clipboard error
 - Instagram link (footer + Berlin post), travel gallery + fullscreen Lightbox (portal), Travel page Leaflet map (pins from article location, Nominatim geocode cached in db.geocache)
 - Inline article images open in Lightbox (ArticleBody)
 - Itinerary map in travel posts: places auto-extracted from "### Name" + "*Address: ...*" (server extract_places), numbered pins + Directions links
+## Iteration 10 (Dec 2026)
+- Bundled posts (backend/seed_posts/*.md) auto-inserted on startup; auto-updated when file hash changes and article untouched (db.bundled_seeds)
+- Itinerary place photos (img between h3 and Address line)
+- Dream Destinations wishlist: db.wishlist (soft delete), admin tab "wishlist", map on Travel page

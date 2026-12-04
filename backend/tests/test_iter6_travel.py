@@ -23,7 +23,7 @@ class TestTravelPublic:
         r = requests.get(f"{BASE_URL}/api/travel/photos", params={"slug": BERLIN}, timeout=20)
         assert r.status_code == 200
         data = r.json()
-        assert len(data) == 6, len(data)
+        assert len(data) == 8, len(data)  # 2 café photos added in iter8
         for p in data:
             assert p["src"] and p["slug"] == BERLIN and "title" in p
 
