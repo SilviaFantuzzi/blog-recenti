@@ -38,3 +38,6 @@ Search ignoring HTML tags, block moderation of deleted comments, clipboard error
 - Share buttons (Instagram via native share/copy, Facebook, WhatsApp, copy), reading progress bar
 - Books "My Bookshelf", draft preview /admin/preview/:id, promo video at /promo/moonlit-archive-promo.mp4 (scripts/promo_video.py)
 - Notion sync (backend/notion_sync.py, NOTION_CONNECTION_ID): admin tab Notion -> "Copy my blog to Notion" creates page "Moonlit Archive ☾ Blog" + Articles DB (Name, Category, Status, Excerpt, Author, Cover, Featured) and exports posts; "Sync from Notion" imports/updates posts (Notion images re-hosted in object storage). NOT yet run against real Notion (write must be triggered by user, ideally on production).
+## Iteration 7 (Dec 2026)
+- GitHub articles: content/articles/*.md (frontmatter title/category/status/date/author/cover/excerpt/featured), images in content/articles/images; admin tab "github" -> Sync from GitHub (backend/github_sync.py, env GITHUB_REPO=Ssshilvya/Moonlit-Archive, GITHUB_BRANCH=main, GITHUB_CONNECTION_ID). Matches by github_path, then slug. README with instructions. Export script scripts/export_articles_md.py
+- Repo must be created by user via "Save to GitHub" named Moonlit-Archive on main, then made public.

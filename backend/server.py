@@ -24,10 +24,12 @@ try:
     from backend.clerk_auth import clerk_router, require_user
     from backend.storage import APP_NAME, init_storage, put_object, get_object
     from backend import notion_sync as ns
+    from backend import github_sync as gh
 except ModuleNotFoundError:
     from clerk_auth import clerk_router, require_user
     from storage import APP_NAME, init_storage, put_object, get_object
     import notion_sync as ns
+    import github_sync as gh
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -591,6 +593,63 @@ async def notion_sync_now(admin: dict = Depends(require_role("admin"))):
         _notion_error(exc)
     result = {"created": created, "updated": updated, "skipped": skipped}
     await db.settings.update_one({"key": "notion"}, {"$set": {"last_sync": datetime.now(timezone.utc).isoformat(), "last_result": result}})
+    return result
+
+
+# ---------- GitHub sync ----------
+@api_router.get("/github/status")
+async def github_status(admin: dict = Depends(require_role("admin"))):
+    cfg = await db.settings.find_one({"key": "github"}, {"_id": 0}) or {}
+    name, branch = gh.repo()
+    return {"repo": name, "branch": branch, "url": f"https://github.com/{name}/tree/{branch}/{gh.FOLDER}",
+            "last_sync": cfg.get("last_sync"), "last_result": cfg.get("last_result")}
+
+
+@api_router.post("/github/sync")
+async def github_sync_now(admin: dict = Depends(require_role("admin"))):
+    created = updated = skipped = 0
+    try:
+        files = await gh.list_article_files()
+    except ns.ConnectorError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    for f in files:
+        meta, content = gh.parse(await gh.read_file(f["path"]), f["path"])
+        title = meta.get("title", "").strip()
+        if not title:
+            skipped += 1
+            continue
+        status = "draft" if meta.get("status", "published").lower() == "draft" else "published"
+        if status == "published" and not plain_text(content) and "<img" not in content:
+            status = "draft"
+        slug = slugify(meta.get("slug") or f["path"].split("/")[-1][:-3])
+        existing = (await db.articles.find_one({"github_path": f["path"]}, {"_id": 0})
+                    or await db.articles.find_one({"slug": slug}, {"_id": 0}))
+        now = datetime.now(timezone.utc).isoformat()
+        cat = meta.get("category", "misc").lower()
+        fields = {"title": title, "excerpt": meta.get("excerpt", ""), "content": content,
+                  "category": cat if cat in CATEGORIES else CAT_BY_NAME.get(cat, "misc"),
+                  "cover_image": meta.get("cover", ""), "author": meta.get("author") or "Moonlit Archive",
+                  "featured": meta.get("featured", "").lower() in ("true", "yes"), "status": status,
+                  "reading_time": reading_time(content), "content_text": plain_text(content),
+                  "github_path": f["path"], "github_sha": f["sha"]}
+        if existing:
+            if existing.get("github_sha") == f["sha"]:
+                continue
+            fields["updated_at"] = now
+            if existing["title"] != title:
+                fields["slug"] = await unique_slug(title, existing["id"])
+            if existing.get("status") == "draft" and status == "published":
+                fields["created_at"] = now
+            await db.articles.update_one({"id": existing["id"]}, {"$set": fields})
+            updated += 1
+        else:
+            created_at = meta.get("date") or now
+            await db.articles.insert_one({**fields, "id": str(uuid.uuid4()), "slug": await unique_slug(slug),
+                                          "created_at": created_at, "updated_at": now})
+            created += 1
+    result = {"created": created, "updated": updated, "skipped": skipped, "files": len(files)}
+    await db.settings.update_one({"key": "github"}, {"$set": {"key": "github", "last_sync": datetime.now(timezone.utc).isoformat(),
+                                                              "last_result": result}}, upsert=True)
     return result
 
 
