@@ -806,7 +806,11 @@ async def ensure_bundled_posts():
     # Posts shipped with the code (backend/seed_posts) are added once if missing, so they reach every environment.
     for path in sorted((ROOT_DIR / "seed_posts").glob("*.md")):
         slug = path.stem
-        if await db.articles.find_one({"slug": slug}, {"_id": 1}):
+        gpath = f"{gh.FOLDER}/{path.name}"
+        if await db.bundled_seeds.find_one({"slug": slug}):
+            continue
+        if await db.articles.find_one({"$or": [{"slug": slug}, {"github_path": gpath}]}, {"_id": 1}):
+            await db.bundled_seeds.update_one({"slug": slug}, {"$set": {"slug": slug}}, upsert=True)
             continue
         meta, content = gh.parse(path.read_text(), f"{gh.FOLDER}/{path.name}")
         cat = meta.get("category", "misc").lower()
@@ -820,6 +824,7 @@ async def ensure_bundled_posts():
             "featured": meta.get("featured", "").lower() == "true", "status": "published", "location": meta.get("location", ""),
             "created_at": created, "updated_at": now, "reading_time": reading_time(content), "content_text": plain_text(content),
             "github_path": f"{gh.FOLDER}/{path.name}", **geo}}, upsert=True)
+        await db.bundled_seeds.update_one({"slug": slug}, {"$set": {"slug": slug}}, upsert=True)
         logging.getLogger(__name__).info("Added bundled post %s", slug)
 
 

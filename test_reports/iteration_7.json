@@ -1,0 +1,32 @@
+{
+  "summary": "I checked the fix that ships the bundled Berlin post (ensure_bundled_posts). All 5 requested items pass in preview. On the backend, 12 of 12 pytest tests pass (the new iter7 tests plus the iter6 travel regression tests). The travel list and detail API return the post as published, with location 'Berlin, Germany', lat/lng near 52.52/13.40, 3 geocoded places, 24 inline <img> tags and the Instagram link. Restarting the backend twice did not create a duplicate and did not overwrite an edit to the excerpt; the edit was restored afterwards. In the UI, /travel-journal shows the Berlin card, the map pin and a gallery of 6 photos. The post page shows the itinerary map with 3 numbered markers, each with a Directions button, the photo gallery, a lightbox that opens on an inline image, navigates (2/6) and closes on Escape, and the instagram.com/silanarcheth link. The homepage shows the Berlin card. There were no page errors. Edge-case defect found: the seed check matches on slug only. If an admin renames the title, the slug changes, and the next restart creates a second copy of the Berlin post. I reproduced this (2 posts titled 'Welcome to Berlin') and then cleaned it up. By the same mechanism, an admin can never permanently delete this post, because every restart brings it back. I could not test the live site moonlitearchive.com; preview only.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "startup ensure_bundled_posts (server.py:805)", "issue": "Only checks whether the slug exists. If an admin renames the title (PUT /api/articles/{id} changes the slug, line 385), the next restart inserts a second copy of the Berlin post. Reproduced: 2 posts titled 'Welcome to Berlin' after a restart. Also, an admin who deletes the post sees it come back on every restart, because it re-seeds forever."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Post itinerary", "issues": ["Address of the Café Eule place reads 'first garden path on the left, Bülowstraße 69a, Kreuzberg'. This is an extraction quirk in the data, cosmetic only."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter7_bundled_posts.py", "/app/backend/tests/iter7_idempotency.py", "/app/test_reports/pytest/pytest_iter7.xml"],
+  "action_items": [
+    "In ensure_bundled_posts, skip a post if any article matches the slug OR github_path ('articles/<file>.md'). This lets a renamed post survive restarts without a duplicate copy.",
+    "Optional: record seeded slugs in a db.bundled_seeds marker collection and skip any slug already marked, so an admin delete is respected and the post is not re-seeded."
+  ],
+  "critical_code_review_comments": [
+    "ensure_bundled_posts runs as a background task. The upsert uses $setOnInsert keyed on slug, so it is safe against races and does not overwrite edits (verified).",
+    "The seed doc has no github_sha. When the GitHub repo later gets the same file, sync matches it by github_path/slug and updates the existing doc. This is fine and needs no change."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter7_bundled_posts.py", "/app/backend/tests/iter7_idempotency.py"],
+  "success_rate": {"backend": "100% (12/12) for the requested scope; 1 edge-case defect", "frontend": "100%"},
+  "seed_data_creation": "None left behind. I edited the Berlin excerpt temporarily and restored it. I set the slug to TEST_renamed-berlin temporarily; the duplicate created by the restart was deleted by filter {slug: berlin, id != original id} and the original slug was restored. Final state: exactly 1 Berlin article with its original id d43e11b2-cee9-42bd-b579-0d5c4c45b18c.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The Berlin post is seeded from backend/seed_posts on startup. Use iter7_idempotency.py (steps: edit/check/restore/rename/cleanup_dup) together with sudo supervisorctl restart backend to check idempotency. Run pytest from /app/backend/tests (xdist is configured in pytest.ini).",
+  "rca of the issue": "The post existed only in the preview DB, so the live site never had it. The fix ships it in the code base and inserts it on startup if missing. Verified in preview: the post is present and survives restarts. Remaining gap: the 'missing' check uses only the slug, so renaming or deleting the post makes it come back."
+}
