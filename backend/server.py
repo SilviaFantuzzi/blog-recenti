@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import hashlib
 import os
 import re
 import html
@@ -208,13 +209,14 @@ async def geocode(location: str) -> dict:
     return geo
 
 
-PLACE_RX = re.compile(r"<h3[^>]*>((?:(?!</h3>).)*)</h3>\s*(?:<p>(?:(?!<h[23]).)*?</p>\s*){0,3}?<p>\s*(?:<em>)?\s*Address:\s*(.*?)(?:</em>)?\s*</p>", re.S | re.I)
+PLACE_RX = re.compile(r"<h3[^>]*>((?:(?!</h3>).)*)</h3>((?:(?!<h[23][ >]).)*?)<p>\s*(?:<em>)?\s*Address:\s*(.*?)(?:</em>)?\s*</p>", re.S | re.I)
 
 
 async def extract_places(content: str, location: str) -> list:
     places = []
-    for name_html, addr_html in PLACE_RX.findall(content):
+    for name_html, body_html, addr_html in PLACE_RX.findall(content):
         name, addr = plain_text(name_html), plain_text(addr_html)
+        img = re.search(r'<img[^>]*src="([^"]+)"', body_html)
         parts = [p.strip() for p in addr.split(",") if p.strip()]
         candidates = [f"{addr}, {location}"] + [f"{p}, {location}" for p in parts if re.search(r"\d", p)] + [f"{p}, {location}" for p in parts]
         geo = {"lat": None, "lng": None}
@@ -223,7 +225,7 @@ async def extract_places(content: str, location: str) -> list:
             if geo["lat"] is not None:
                 break
         if geo["lat"] is not None:
-            places.append({"name": name, "address": addr, **geo})
+            places.append({"name": name, "address": addr, "photo": html.unescape(img.group(1)) if img else "", **geo})
     return places
 
 
@@ -788,6 +790,34 @@ async def travel_photos(slug: Optional[str] = None):
     return photos
 
 
+class WishIn(BaseModel):
+    city: str = Field(min_length=2, max_length=80)
+    note: str = Field(default="", max_length=200)
+
+
+@api_router.get("/travel/wishlist")
+async def wishlist():
+    return await db.wishlist.find({"is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", 1).to_list(300)
+
+
+@api_router.post("/travel/wishlist")
+async def add_wish(body: WishIn, admin: dict = Depends(require_role("admin"))):
+    geo = await geocode(body.city)
+    if geo["lat"] is None:
+        raise HTTPException(status_code=400, detail="City not found on the map, try 'City, Country'")
+    doc = {"id": str(uuid.uuid4()), "city": body.city.strip(), "note": body.note.strip(), **geo,
+           "is_deleted": False, "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.wishlist.insert_one({**doc})
+    return doc
+
+
+@api_router.delete("/travel/wishlist/{wish_id}")
+async def remove_wish(wish_id: str, admin: dict = Depends(require_role("admin"))):
+    if (await db.wishlist.update_one({"id": wish_id}, {"$set": {"is_deleted": True}})).matched_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"ok": True}
+
+
 app.include_router(api_router)
 app.include_router(clerk_router)
 
@@ -807,12 +837,28 @@ async def ensure_bundled_posts():
     for path in sorted((ROOT_DIR / "seed_posts").glob("*.md")):
         slug = path.stem
         gpath = f"{gh.FOLDER}/{path.name}"
-        if await db.bundled_seeds.find_one({"slug": slug}):
+        text = path.read_text()
+        digest = hashlib.sha1(text.encode()).hexdigest()
+        seed = await db.bundled_seeds.find_one({"slug": slug}, {"_id": 0})
+        if seed and seed.get("hash") == digest:
+            continue
+        if seed:
+            art = await db.articles.find_one({"slug": slug}, {"_id": 0, "id": 1, "updated_at": 1, "github_sha": 1})
+            untouched = art and (art.get("updated_at") == seed.get("updated_at") if seed.get("hash") else not art.get("github_sha"))
+            if untouched:
+                meta, content = gh.parse(text, gpath)
+                upd = {"content": content, "content_text": plain_text(content), "reading_time": reading_time(content),
+                       "updated_at": datetime.now(timezone.utc).isoformat(),
+                       **(await place_fields(content, meta.get("location", ""), "travel" if meta.get("category") == "travel" else "misc"))}
+                await db.articles.update_one({"id": art["id"]}, {"$set": upd})
+                await db.bundled_seeds.update_one({"slug": slug}, {"$set": {"hash": digest, "updated_at": upd["updated_at"]}})
+            else:
+                await db.bundled_seeds.update_one({"slug": slug}, {"$set": {"hash": digest}})
             continue
         if await db.articles.find_one({"$or": [{"slug": slug}, {"github_path": gpath}]}, {"_id": 1}):
             await db.bundled_seeds.update_one({"slug": slug}, {"$set": {"slug": slug}}, upsert=True)
             continue
-        meta, content = gh.parse(path.read_text(), f"{gh.FOLDER}/{path.name}")
+        meta, content = gh.parse(text, gpath)
         cat = meta.get("category", "misc").lower()
         cat = cat if cat in CATEGORIES else "misc"
         geo = await place_fields(content, meta.get("location", ""), cat)
@@ -824,7 +870,7 @@ async def ensure_bundled_posts():
             "featured": meta.get("featured", "").lower() == "true", "status": "published", "location": meta.get("location", ""),
             "created_at": created, "updated_at": now, "reading_time": reading_time(content), "content_text": plain_text(content),
             "github_path": f"{gh.FOLDER}/{path.name}", **geo}}, upsert=True)
-        await db.bundled_seeds.update_one({"slug": slug}, {"$set": {"slug": slug}}, upsert=True)
+        await db.bundled_seeds.update_one({"slug": slug}, {"$set": {"slug": slug, "hash": digest, "updated_at": now}}, upsert=True)
         logging.getLogger(__name__).info("Added bundled post %s", slug)
 
 

@@ -29,7 +29,7 @@ export default function ItineraryMap({ places }) {
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           {places.map((p, i) => (
             <Marker key={`${p.name}-${i}`} position={[p.lat, p.lng]} icon={numPin(i + 1)}>
-              <Popup><div className="map-popup"><b>{p.name}</b><span>{p.address}</span></div></Popup>
+              <Popup><div className="map-popup">{p.photo && <img src={p.photo} alt={p.name} />}<b>{p.name}</b><span>{p.address}</span></div></Popup>
             </Marker>
           ))}
         </MapContainer>
@@ -38,6 +38,7 @@ export default function ItineraryMap({ places }) {
         {places.map((p, i) => (
           <li key={`${p.name}-${i}`} data-testid={`itinerary-place-${i}`}>
             <span className="it-num">{i + 1}</span>
+            {p.photo ? <img src={p.photo} alt={p.name} className="it-photo" data-testid={`itinerary-photo-${i}`} /> : <span className="it-photo empty">☾</span>}
             <div>
               <b>{p.name}</b>
               <p className="meta">{p.address}</p>

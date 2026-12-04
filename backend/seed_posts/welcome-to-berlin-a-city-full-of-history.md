@@ -50,11 +50,15 @@ This café has been serving breakfast, coffee and cake, as well as the best vegg
 
 ### 2D Café Always Together
 
+![2D Café Always Together](https://s3.amazonaws.com/shecodesio-production/uploads/files/000/136/219/original/Cafe%CC%81_Always_Together_copia.jpg?1722326352)
+
 Here you become the main character of a black-and-white comic: the whole room, including pictures and plants, is hand-drawn, and the tables, chairs and furniture are painted so that everything looks like a 2D drawing on paper. The menu includes colourful shakes and *bingsu*, a Korean speciality made with condensed milk.
 
 *Address: Große Hamburger Straße 24, Mitte*
 
 ### Café Eule at Gleisdreieckpark
+
+![Café Eule at Gleisdreieckpark](https://s3.amazonaws.com/shecodesio-production/uploads/files/000/136/220/original/Cafe%CC%81_Eule_at_Gleisdreieckpark.jpeg?1722326368)
 
 Café Eule is a little hidden, right next to the allotments on the western side of Gleisdreieckpark. You can sit in the middle of the greenery under a blue sky with coffee and cake, or take a homemade lemonade with you for a walk in the park. Besides sweet pastries there are changing lunch dishes, quiche, fresh salads and bowls – and ice cream for the little ones. A visit is at its best when the sun is shining.
 

@@ -5,6 +5,7 @@ import { catBySlug } from "@/constants/site";
 import ArticleCard from "@/components/ArticleCard";
 import BookShelf from "@/components/BookShelf";
 import TravelMap from "@/components/TravelMap";
+import WishlistMap from "@/components/WishlistMap";
 import TravelGallery from "@/components/TravelGallery";
 import axios from "axios";
 import { API } from "@/lib/api";
@@ -41,6 +42,7 @@ export default function CategoryPage({ slug }) {
         {data?.items.map((a, i) => <ArticleCard key={a.id} article={a} index={i} />)}
       </div>
       {slug === "travel" && !q && <TravelGallery photos={photos} showSource />}
+      {slug === "travel" && !q && <div style={{ marginTop: 72 }}><WishlistMap /></div>}
     </main>
   );
 }

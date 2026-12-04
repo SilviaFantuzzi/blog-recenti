@@ -12,6 +12,7 @@ import CommentsPanel from "@/pages/CommentsPanel";
 import SubscribersPanel from "@/pages/SubscribersPanel";
 import NotionPanel from "@/pages/NotionPanel";
 import GithubPanel from "@/pages/GithubPanel";
+import WishlistPanel from "@/pages/WishlistPanel";
 
 export default function AdminPage() {
   const { getToken } = useAuth();
@@ -100,7 +101,7 @@ export default function AdminPage() {
         <div className="stat"><b data-testid="stat-subscribers">{subs.length}</b><span>Subscribers</span></div>
       </div>
       <div className="tabs">
-        {["posts", "notion", "github", "comments", "subscribers", "users"].map((t) => (
+        {["posts", "wishlist", "notion", "github", "comments", "subscribers", "users"].map((t) => (
           <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)} data-testid={`admin-tab-${t}`}>{t}</button>
         ))}
       </div>
@@ -129,6 +130,7 @@ export default function AdminPage() {
         </div>
       )}
       {tab === "subscribers" && <SubscribersPanel subs={subs} />}
+      {tab === "wishlist" && <WishlistPanel />}
       {tab === "notion" && <NotionPanel onSynced={load} />}
       {tab === "github" && <GithubPanel onSynced={load} />}
       {tab === "comments" && <CommentsPanel />}
