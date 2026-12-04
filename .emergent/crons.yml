@@ -1,0 +1,8 @@
+crons:
+  - name: github-article-sync
+    description: "Publishes new or edited articles from the GitHub repository every 15 minutes"
+    cron: "*/15 * * * *"
+    endpoint: "{{BASE_URL}}/api/cron/github-sync"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true

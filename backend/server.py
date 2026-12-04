@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import os
 import re
 import html
@@ -11,7 +12,7 @@ from typing import Optional
 
 import requests
 from dotenv import load_dotenv
-from fastapi import FastAPI, APIRouter, Query, Depends, HTTPException, UploadFile, File, Response
+from fastapi import FastAPI, APIRouter, Query, Depends, HTTPException, UploadFile, File, Response, Request, BackgroundTasks
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, EmailStr, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
@@ -25,11 +26,13 @@ try:
     from backend.storage import APP_NAME, init_storage, put_object, get_object
     from backend import notion_sync as ns
     from backend import github_sync as gh
+    from backend.email_service import send_email
 except ModuleNotFoundError:
     from clerk_auth import clerk_router, require_user
     from storage import APP_NAME, init_storage, put_object, get_object
     import notion_sync as ns
     import github_sync as gh
+    from email_service import send_email
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -44,6 +47,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "subscribers": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
     "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
     "files": [IndexModel([("storage_path", ASCENDING)], name="storage_path", unique=True)],
+    "cron_runs": [IndexModel([("run_id", ASCENDING)], name="run_id", unique=True)],
     "comments": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("article_id", ASCENDING), ("status", ASCENDING), ("created_at", ASCENDING)], name="article_status"),
@@ -605,13 +609,10 @@ async def github_status(admin: dict = Depends(require_role("admin"))):
             "last_sync": cfg.get("last_sync"), "last_result": cfg.get("last_result")}
 
 
-@api_router.post("/github/sync")
-async def github_sync_now(admin: dict = Depends(require_role("admin"))):
+async def run_github_sync() -> dict:
     created = updated = skipped = 0
-    try:
-        files = await gh.list_article_files()
-    except ns.ConnectorError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+    published = []
+    files = await gh.list_article_files()
     for f in files:
         meta, content = gh.parse(await gh.read_file(f["path"]), f["path"])
         title = meta.get("title", "").strip()
@@ -640,17 +641,76 @@ async def github_sync_now(admin: dict = Depends(require_role("admin"))):
                 fields["slug"] = await unique_slug(title, existing["id"])
             if existing.get("status") == "draft" and status == "published":
                 fields["created_at"] = now
+                published.append((title, fields.get("slug", existing["slug"])))
             await db.articles.update_one({"id": existing["id"]}, {"$set": fields})
             updated += 1
         else:
             created_at = meta.get("date") or now
-            await db.articles.insert_one({**fields, "id": str(uuid.uuid4()), "slug": await unique_slug(slug),
+            new_slug = await unique_slug(slug)
+            await db.articles.insert_one({**fields, "id": str(uuid.uuid4()), "slug": new_slug,
                                           "created_at": created_at, "updated_at": now})
             created += 1
-    result = {"created": created, "updated": updated, "skipped": skipped, "files": len(files)}
+            if status == "published":
+                published.append((title, new_slug))
+    result = {"created": created, "updated": updated, "skipped": skipped, "files": len(files), "published": len(published)}
     await db.settings.update_one({"key": "github"}, {"$set": {"key": "github", "last_sync": datetime.now(timezone.utc).isoformat(),
                                                               "last_result": result}}, upsert=True)
+    if published:
+        await notify_owner_published(published)
     return result
+
+
+async def notify_owner_published(posts: list) -> None:
+    site = os.environ["SITE_URL"].rstrip("/")
+    owner = os.environ.get("ADMIN_EMAIL", "").split(",")[0].strip()
+    if not owner:
+        return
+    items = "".join(f'<li style="margin:6px 0"><a href="{site}/post/{html.escape(slug)}" style="color:#5B4A3F">{html.escape(t)}</a></li>'
+                    for t, slug in posts)
+    body = ('<table role="presentation" width="100%" style="background:#F7F3EE"><tr><td style="padding:32px;'
+            'font-family:Georgia,serif;color:#2B2622">'
+            '<p style="font-size:22px;margin:0 0 12px">Moonlit Archive &#9790;</p>'
+            '<p>Good news! These posts were just published on your blog from GitHub:</p>'
+            f'<ul>{items}</ul>'
+            f'<p><a href="{site}/admin" style="color:#5B4A3F">Open your dashboard</a></p>'
+            '<p style="font-size:12px;color:#8A7F75">Sent by Moonlit Archive to the blog owner.</p>'
+            '</td></tr></table>')
+    await send_email(to=owner, subject=f"Moonlit Archive: {len(posts)} new post(s) published", html=body)
+
+
+@api_router.post("/github/sync")
+async def github_sync_now(admin: dict = Depends(require_role("admin"))):
+    try:
+        return await run_github_sync()
+    except ns.ConnectorError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+async def _cron_github_sync():
+    try:
+        await run_github_sync()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Scheduled GitHub sync failed: %s", exc)
+
+
+@api_router.post("/cron/github-sync")
+async def cron_github_sync(request: Request, background: BackgroundTasks):
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    auth = request.headers.get("authorization", "")
+    if not auth.startswith("Bearer ") or not hmac.compare_digest(auth[7:], os.environ["WEBHOOK_CRON_SECRET"]):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    try:
+        envelope = await request.json()
+    except Exception:
+        envelope = {}
+    if not isinstance(envelope, dict):
+        raise HTTPException(status_code=400, detail="Invalid body")
+    run_id = request.headers.get("x-webhook-id") or envelope.get("run_id") or str(uuid.uuid4())
+    if (await db.cron_runs.update_one({"run_id": run_id}, {"$setOnInsert": {"run_id": run_id, "at": datetime.now(timezone.utc).isoformat()}},
+                                      upsert=True)).upserted_id is None:
+        return {"ok": True, "duplicate": True}
+    background.add_task(_cron_github_sync)
+    return {"ok": True}
 
 
 app.include_router(api_router)

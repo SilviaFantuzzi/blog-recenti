@@ -41,3 +41,7 @@ Search ignoring HTML tags, block moderation of deleted comments, clipboard error
 ## Iteration 7 (Dec 2026)
 - GitHub articles: content/articles/*.md (frontmatter title/category/status/date/author/cover/excerpt/featured), images in content/articles/images; admin tab "github" -> Sync from GitHub (backend/github_sync.py, env GITHUB_REPO=Ssshilvya/Moonlit-Archive, GITHUB_BRANCH=main, GITHUB_CONNECTION_ID). Matches by github_path, then slug. README with instructions. Export script scripts/export_articles_md.py
 - Repo must be created by user via "Save to GitHub" named Moonlit-Archive on main, then made public.
+## Iteration 8 (Dec 2026)
+- Auto GitHub sync: .emergent/crons.yml every 15 min -> POST /api/cron/github-sync (Bearer WEBHOOK_CRON_SECRET, idempotent via db.cron_runs, background task)
+- Owner email (Emergent managed Resend, backend/email_service.py, EMAIL_FROM_NAME, SITE_URL) when sync publishes new posts. Bulk emails to subscribers NOT built (platform guardrail: no bulk/marketing sends) — owner uses CSV/copy emails.
+- Berlin travel article: content/articles/welcome-to-berlin-a-city-full-of-history.md (images from SilviaFantuzzi/Berlin-Travel-repo), inserted in preview DB
