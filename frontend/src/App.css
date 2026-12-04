@@ -336,3 +336,4 @@ html[data-theme="night"] .preview-bar { background: #D9BE9C; color: #1A1720; }
 html[data-theme="night"] .map-frame .leaflet-tile-pane { filter: brightness(0.75) contrast(1.05) saturate(0.7); }
 .footer-insta { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; color: #D9BE9C; font-size: 0.9rem; }
 .footer-insta:hover { color: #fff; }
+@media (max-width: 620px) { .gallery-grid { grid-template-columns: repeat(2, 1fr); } }

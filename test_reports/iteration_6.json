@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 6 tested the Instagram links, the travel gallery and lightbox, the travel map, admin location geocoding, night mode, mobile layout and regressions. Backend: 9/9 pytest pass. Frontend: most flows pass, but there is one CRITICAL bug: the lightbox on the ARTICLE page (/post/welcome-to-berlin...) is not fullscreen and the photo is off-screen, so the user cannot see it. The lightbox works correctly on /travel-journal.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "PUT /api/articles/{id}", "issue": "geocode() runs on every save. If Nominatim fails temporarily (timeout or 429) and the place is not cached, lat/lng are overwritten with None and the pin silently disappears. Suggestion: keep the existing lat/lng when the location has not changed."},
+    {"endpoint": "GET /api/travel/places", "issue": "Returns posts from any category that have lat/lng. The form hides the location input for non-travel posts, but it still sends f.location, so a post changed from Travel to another category keeps its pin. Suggestion: filter category='travel', or clear location when the category is not travel."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "TravelGallery lightbox on ArticlePage", "issue": "ArticlePage renders TravelGallery inside <article className='... fade-up'>. The fadeUp animation uses fill-mode 'both' with a transform, and that makes the article the containing block for position:fixed. As a result .lightbox gets the article's size and position, not the viewport's (measured rect: x=580, y=-6572, 760x8229). The lightbox image sits at y≈-2900, off-screen. The user sees only a dark tint over the article column; no photo, and the close/prev/next buttons are not visible. Clicking the backdrop outside the column does nothing. This also happens at 390px mobile. Counter, keys and Esc work in the DOM but are useless visually. FIX: render the lightbox with ReactDOM.createPortal(..., document.body), or remove animation fill-mode from .fade-up. The /travel-journal lightbox is fine because <main> there has no transform.", "selector": "[data-testid='gallery-lightbox']", "priority": "CRITICAL"},
+      {"component": "TravelMap", "issue": "Sometimes a vertical grey strip with no tiles shows on the right of the map (seen twice at 1920px, 40-170px wide). This is the classic Leaflet sizing problem: the container size changes after the map is created. Call map.invalidateSize() after mount (whenReady plus a timeout, or a ResizeObserver).", "selector": "[data-testid='travel-map']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Gallery at 390px mobile", "issues": ["minmax(180px,1fr) gives a single 342px column, so the 'grid' becomes 6 full-width photos stacked. Consider repeat(2,1fr) or minmax(140px,1fr) on mobile."]},
+      {"screen": "Berlin article", "issues": ["The Instagram line is the second-to-last element; a closing blockquote comes after it. This is acceptable, but the content does not literally end with the Instagram link."]}
+    ]
+  },
+  "passed": [
+    "footer-instagram-link points to https://www.instagram.com/silanarcheth/ with target=_blank, and is present on /, /books, /cinema, /about, /travel-journal and article pages.",
+    "Berlin article: the content contains the @silanarcheth Instagram link. travel-gallery has 6 items (gallery-item-0..5) and sits after article-detail-content and before share-buttons.",
+    "Lightbox logic (counter '1 / 6', next/prev buttons, ArrowRight/ArrowLeft, wrap-around 1→6, Esc, close button, body overflow hidden while open and restored on close, clicking the image does not close it) passes on both pages. Visual fullscreen and backdrop click pass on /travel-journal only.",
+    "/travel-journal: travel-map-section appears before the post grid, with a Leaflet map 440px high. The Berlin pin opens map-popup-welcome-to-berlin-a-city-full-of-history (cover image, 'Berlin, Germany', link), and the link navigates to the article. travel-gallery appears after the grid. The lightbox 'From: <title>' link navigates to the article and unlocks scroll. Map and gallery are hidden while the category filter has text and come back when it is cleared.",
+    "Admin: admin-form-location-input is hidden for books and appears for Travel Journal. Publishing 'TEST_Rome UI Iter6' with 'Rome, Italy' added a second pin in Italy. Deleting it from the admin list removed it. The API equivalent was also tested (lat≈41.89, lng≈12.48). Clearing the location removes the pin. A bogus location returns lat=None with no 500.",
+    "Night mode: the map popup is white with dark text and is readable; the lightbox is readable.",
+    "Mobile 390px: scrollWidth equals clientWidth (390) on /travel-journal and on the Berlin article; the map is 342px wide.",
+    "Regression: the Bulgakov book article has no gallery. /books bookshelf-section shows the book and the click navigates. /books and /cinema show no map."
+  ],
+  "test_report_links": ["/app/backend/tests/test_iter6_travel.py", "/app/test_reports/pytest/pytest_iter6.xml"],
+  "action_items": [
+    "CRITICAL: fix the ArticlePage lightbox. Portal it to document.body in TravelGallery.jsx (createPortal from react-dom), or drop the transform/fill-mode from .fade-up on the <article>.",
+    "LOW: call map.invalidateSize() after the TravelMap mounts to avoid the grey tile strip.",
+    "LOW: use a 2-column gallery grid on mobile.",
+    "LOW: keep existing lat/lng when the location is unchanged or geocoding fails; limit /travel/places to category travel."
+  ],
+  "critical_code_review_comments": [
+    "TravelGallery: the lb-source link uses dangerouslySetInnerHTML with the post title. Titles are admin-only, but this is an XSS footgun; decode entities instead (as TravelMap's strip does).",
+    "TravelMap and CategoryPage call axios.get with no .catch, so a failed request becomes an unhandled promise rejection.",
+    "ArticlePage: the photos request has no stale-slug guard; a fast navigation could show the previous post's photos.",
+    "On the Berlin article the gallery repeats the 6 images already in the content. Fine as a 'zoomable' view, but it doubles the visual length of the post."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter6_travel.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "~85% (all flows pass except the article-page lightbox display)"},
+  "seed_data_creation": "Created and deleted by id: 'TEST_Rome Iter6' (API), 'TEST_Bogus Iter6' draft (API) and 'TEST_Rome UI Iter6' (UI, deleted from the admin list). Final state: 6 articles, 0 TEST_. Removed the geocache entry I created for the bogus query; the 'rome, italy' geocache entry remains (harmless cache).",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run backend tests with: cd /app/backend/tests && python -m pytest test_iter6_travel.py -n 0. Get a UI ticket with python make_ticket.py, then open /sign-in?__clerk_ticket=<t>. To check the lightbox fix, open the Berlin article, click gallery-item-0, and confirm the gallery-lightbox rect is 0,0,viewport size. On the lightbox, clicking at (40,540) on 1920x1080 hits the prev button; use (200,200) for a backdrop click.",
+  "rca of the issue": "Article-page lightbox: .fade-up { animation: fadeUp 0.7s ease both } keeps an active transform animation (computed matrix(1,0,0,1,0,0)) on <article>. Per the CSS spec, an element with a transform establishes the containing block for position:fixed descendants, so .lightbox (fixed; inset:0) fills the article (8229px high) instead of the viewport. Fix with createPortal to document.body."
+}

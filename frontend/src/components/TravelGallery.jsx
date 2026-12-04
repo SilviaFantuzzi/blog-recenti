@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
@@ -31,7 +32,7 @@ export default function TravelGallery({ photos, title = "✦ Travel Gallery ✦"
           </button>
         ))}
       </div>
-      {cur && (
+      {cur && createPortal(
         <div className="lightbox" onClick={close} data-testid="gallery-lightbox">
           <button className="lb-btn lb-close" onClick={close} aria-label="Close" data-testid="lightbox-close-btn"><X size={22} /></button>
           {photos.length > 1 && <button className="lb-btn lb-prev" onClick={(e) => { e.stopPropagation(); move(-1); }} aria-label="Previous" data-testid="lightbox-prev-btn"><ChevronLeft size={28} /></button>}
@@ -44,7 +45,8 @@ export default function TravelGallery({ photos, title = "✦ Travel Gallery ✦"
             </figcaption>
           </figure>
           {photos.length > 1 && <button className="lb-btn lb-next" onClick={(e) => { e.stopPropagation(); move(1); }} aria-label="Next" data-testid="lightbox-next-btn"><ChevronRight size={28} /></button>}
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );
