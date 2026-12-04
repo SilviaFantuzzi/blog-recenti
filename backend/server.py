@@ -802,10 +802,39 @@ app.add_middleware(
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
 
+async def ensure_bundled_posts():
+    # Posts shipped with the code (backend/seed_posts) are added once if missing, so they reach every environment.
+    for path in sorted((ROOT_DIR / "seed_posts").glob("*.md")):
+        slug = path.stem
+        if await db.articles.find_one({"slug": slug}, {"_id": 1}):
+            continue
+        meta, content = gh.parse(path.read_text(), f"{gh.FOLDER}/{path.name}")
+        cat = meta.get("category", "misc").lower()
+        cat = cat if cat in CATEGORIES else "misc"
+        geo = await place_fields(content, meta.get("location", ""), cat)
+        now = datetime.now(timezone.utc).isoformat()
+        created = f"{meta['date']}T10:00:00+00:00" if meta.get("date") else now
+        await db.articles.update_one({"slug": slug}, {"$setOnInsert": {
+            "id": str(uuid.uuid4()), "slug": slug, "title": meta.get("title", slug), "excerpt": meta.get("excerpt", ""),
+            "content": content, "category": cat, "cover_image": meta.get("cover", ""), "author": meta.get("author") or "Moonlit Archive",
+            "featured": meta.get("featured", "").lower() == "true", "status": "published", "location": meta.get("location", ""),
+            "created_at": created, "updated_at": now, "reading_time": reading_time(content), "content_text": plain_text(content),
+            "github_path": f"{gh.FOLDER}/{path.name}", **geo}}, upsert=True)
+        logging.getLogger(__name__).info("Added bundled post %s", slug)
+
+
+async def _bundled_posts_task():
+    try:
+        await ensure_bundled_posts()
+    except Exception as exc:
+        logging.getLogger(__name__).error("Bundled posts failed: %s", exc)
+
+
 @app.on_event("startup")
 async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
     await seed_articles()
+    app.state.bundled_task = asyncio.create_task(_bundled_posts_task())
     article_ids = await db.articles.distinct("id")
     async for d in db.articles.find({"content_text": {"$exists": False}}, {"_id": 0, "id": 1, "content": 1}):
         await db.articles.update_one({"id": d["id"]}, {"$set": {"content_text": plain_text(d["content"])}})
