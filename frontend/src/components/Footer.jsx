@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { CATEGORIES } from "@/constants/site";
+import { Instagram } from "lucide-react";
+import { CATEGORIES, INSTAGRAM_URL } from "@/constants/site";
 
 export default function Footer() {
   return (
@@ -8,6 +9,7 @@ export default function Footer() {
         <div>
           <p className="brand light">Moonlit Archive ☾</p>
           <p className="footer-note">A quiet place for curious minds ♡</p>
+          <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="footer-insta" data-testid="footer-instagram-link"><Instagram size={16} /> @silanarcheth</a>
         </div>
         <div className="footer-links">
           {CATEGORIES.map((c) => (

@@ -45,6 +45,7 @@ The header between the `---` lines:
 | `cover` | Cover image (link or `images/...`) |
 | `excerpt` | Short preview text for the homepage |
 | `featured` | `true` to highlight the post |
+| `location` | Only for travel posts: city and country (e.g. `Berlin, Germany`), adds a pin on the Travel map |
 
 Files whose name starts with `_` (like the template) are ignored.
 

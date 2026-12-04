@@ -7,6 +7,9 @@ import ArticleBody from "@/components/ArticleBody";
 import Comments from "@/components/Comments";
 import ShareButtons from "@/components/ShareButtons";
 import ReadingProgress from "@/components/ReadingProgress";
+import TravelGallery from "@/components/TravelGallery";
+import axios from "axios";
+import { API } from "@/lib/api";
 
 export default function ArticlePage() {
   const { slug } = useParams();
@@ -14,12 +17,15 @@ export default function ArticlePage() {
   const [missing, setMissing] = useState(false);
   const [related, setRelated] = useState([]);
   const bodyRef = useRef(null);
+  const [photos, setPhotos] = useState([]);
 
   useEffect(() => {
     setArt(null); setMissing(false);
     window.scrollTo(0, 0);
     fetchArticle(slug).then((a) => {
       setArt(a);
+      setPhotos([]);
+      if (a.category === "travel") axios.get(`${API}/travel/photos`, { params: { slug: a.slug } }).then((r) => setPhotos(r.data));
       fetchArticles({ category: a.category, limit: 4 }).then((d) => setRelated(d.items.filter((x) => x.id !== a.id).slice(0, 3)));
     }).catch(() => setMissing(true));
   }, [slug]);
@@ -33,6 +39,7 @@ export default function ArticlePage() {
       <ReadingProgress target={bodyRef} />
       <article className="wrap narrow section fade-up">
         <div ref={bodyRef}><ArticleBody art={art} /></div>
+        {photos.length > 0 && <TravelGallery photos={photos} title="✦ Photo Gallery ✦" />}
         <ShareButtons title={art.title} />
         <Comments slug={art.slug} />
       </article>

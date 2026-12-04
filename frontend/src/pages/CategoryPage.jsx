@@ -4,11 +4,17 @@ import { fetchArticles } from "@/lib/api";
 import { catBySlug } from "@/constants/site";
 import ArticleCard from "@/components/ArticleCard";
 import BookShelf from "@/components/BookShelf";
+import TravelMap from "@/components/TravelMap";
+import TravelGallery from "@/components/TravelGallery";
+import axios from "axios";
+import { API } from "@/lib/api";
 
 export default function CategoryPage({ slug }) {
   const cat = catBySlug(slug);
   const [q, setQ] = useState("");
   const [data, setData] = useState(null);
+  const [photos, setPhotos] = useState([]);
+  useEffect(() => { if (slug === "travel") axios.get(`${API}/travel/photos`).then((r) => setPhotos(r.data)); }, [slug]);
   useEffect(() => {
     const t = setTimeout(() => fetchArticles({ category: slug, q: q || undefined, limit: 60 }).then(setData), 250);
     return () => clearTimeout(t);
@@ -29,10 +35,12 @@ export default function CategoryPage({ slug }) {
         </div>
       </header>
       {slug === "books" && data && !q && <BookShelf books={data.items} />}
+      {slug === "travel" && !q && <TravelMap />}
       {data && data.items.length === 0 && <p className="center muted" data-testid="no-posts-msg">No posts were found.</p>}
       <div className="post-grid">
         {data?.items.map((a, i) => <ArticleCard key={a.id} article={a} index={i} />)}
       </div>
+      {slug === "travel" && !q && <TravelGallery photos={photos} showSource />}
     </main>
   );
 }

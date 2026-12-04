@@ -48,6 +48,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
     "files": [IndexModel([("storage_path", ASCENDING)], name="storage_path", unique=True)],
     "cron_runs": [IndexModel([("run_id", ASCENDING)], name="run_id", unique=True)],
+    "geocache": [IndexModel([("q", ASCENDING)], name="q", unique=True)],
     "comments": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("article_id", ASCENDING), ("status", ASCENDING), ("created_at", ASCENDING)], name="article_status"),
@@ -125,9 +126,12 @@ class ArticleIn(BaseModel):
     author: str = "Moonlit Archive"
     featured: bool = False
     status: str = "published"
+    location: str = ""
 
 
 class Article(ArticleIn):
+    lat: Optional[float] = None
+    lng: Optional[float] = None
     id: str
     slug: str
     created_at: str
@@ -181,6 +185,25 @@ async def unique_slug(title: str, exclude_id: Optional[str] = None) -> str:
     while await db.articles.find_one({"slug": slug, "id": {"$ne": exclude_id}}, {"_id": 1}):
         slug, n = f"{base}-{n}", n + 1
     return slug
+
+
+async def geocode(location: str) -> dict:
+    q = location.strip()
+    if not q:
+        return {"lat": None, "lng": None}
+    cached = await db.geocache.find_one({"q": q.lower()}, {"_id": 0})
+    if cached:
+        return {"lat": cached["lat"], "lng": cached["lng"]}
+    try:
+        async with ns.httpx.AsyncClient(timeout=15) as client:
+            r = await client.get("https://nominatim.openstreetmap.org/search", params={"q": q, "format": "json", "limit": 1},
+                                 headers={"User-Agent": "moonlit-archive-blog"})
+        hit = (r.json() or [None])[0]
+    except Exception:
+        return {"lat": None, "lng": None}
+    geo = {"lat": float(hit["lat"]), "lng": float(hit["lon"])} if hit else {"lat": None, "lng": None}
+    await db.geocache.update_one({"q": q.lower()}, {"$set": {"q": q.lower(), **geo}}, upsert=True)
+    return geo
 
 
 def validate_category(cat: str):
@@ -313,6 +336,7 @@ async def create_article(body: ArticleIn, admin: dict = Depends(require_role("ad
     now = datetime.now(timezone.utc).isoformat()
     art = Article(**body.model_dump(), id=str(uuid.uuid4()), slug=await unique_slug(body.title),
                   created_at=now, updated_at=now, reading_time=reading_time(body.content))
+    art.lat, art.lng = (g := await geocode(body.location))["lat"], g["lng"]
     await db.articles.insert_one({**art.model_dump(), "content_text": plain_text(body.content)})
     return art
 
@@ -326,7 +350,7 @@ async def update_article(article_id: str, body: ArticleIn, admin: dict = Depends
         raise HTTPException(status_code=404, detail="Not found")
     now = datetime.now(timezone.utc).isoformat()
     update = {**body.model_dump(), "updated_at": now, "reading_time": reading_time(body.content),
-              "content_text": plain_text(body.content)}
+              "content_text": plain_text(body.content), **(await geocode(body.location))}
     if existing.get("status") == "draft" and body.status == "published":
         update["created_at"] = now
     if body.title != existing["title"]:
@@ -632,7 +656,8 @@ async def run_github_sync() -> dict:
                   "cover_image": meta.get("cover", ""), "author": meta.get("author") or "Moonlit Archive",
                   "featured": meta.get("featured", "").lower() in ("true", "yes"), "status": status,
                   "reading_time": reading_time(content), "content_text": plain_text(content),
-                  "github_path": f["path"], "github_sha": f["sha"]}
+                  "github_path": f["path"], "github_sha": f["sha"], "location": meta.get("location", ""),
+                  **(await geocode(meta.get("location", "")))}
         if existing:
             if existing.get("github_sha") == f["sha"]:
                 continue
@@ -711,6 +736,28 @@ async def cron_github_sync(request: Request, background: BackgroundTasks):
         return {"ok": True, "duplicate": True}
     background.add_task(_cron_github_sync)
     return {"ok": True}
+
+
+# ---------- Travel ----------
+@api_router.get("/travel/places")
+async def travel_places():
+    docs = await db.articles.find({**PUBLISHED, "lat": {"$ne": None}, "lng": {"$ne": None}},
+                                  {"_id": 0, "title": 1, "slug": 1, "location": 1, "lat": 1, "lng": 1, "cover_image": 1, "category": 1}).to_list(500)
+    return [d for d in docs if d.get("lat") is not None]
+
+
+@api_router.get("/travel/photos")
+async def travel_photos(slug: Optional[str] = None):
+    query = {**PUBLISHED, "category": "travel", **({"slug": slug} if slug else {})}
+    photos = []
+    async for a in db.articles.find(query, {"_id": 0, "slug": 1, "title": 1, "content": 1}).sort("created_at", -1):
+        for tag in re.findall(r"<img\b[^>]*>", a["content"]):
+            src = re.search(r'src="([^"]+)"', tag)
+            alt = re.search(r'alt="([^"]*)"', tag)
+            if src:
+                photos.append({"src": html.unescape(src.group(1)), "alt": html.unescape(alt.group(1) if alt else ""),
+                               "slug": a["slug"], "title": a["title"]})
+    return photos
 
 
 app.include_router(api_router)

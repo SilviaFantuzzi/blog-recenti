@@ -33,3 +33,5 @@ export const toHtml = (text) =>
   /<[a-z][\s\S]*>/i.test(text)
     ? text
     : text.split(/\n\s*\n/).map((p) => `<p>${p.trim().replace(/\n/g, "<br/>")}</p>`).join("");
+
+export const INSTAGRAM_URL = "https://www.instagram.com/silanarcheth/";

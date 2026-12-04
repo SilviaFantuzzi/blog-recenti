@@ -7,6 +7,7 @@ author: "Moonlit Archive"
 cover: https://raw.githubusercontent.com/SilviaFantuzzi/Berlin-Travel-repo/main/images/berlin12.jpeg
 excerpt: "My journey through Berlin: centuries of history, the cosy cafés I fell in love with and the little corners that made me feel at home."
 featured: false
+location: "Berlin, Germany"
 ---
 
 *I went on a fantastic journey to Berlin and fell in love with the city. This is my little travel diary: a bit of history, a few favourite places and some photos I brought home with me.*
@@ -73,5 +74,7 @@ Café Eule is a little hidden, right next to the allotments on the western side 
 
 - [BER – Berlin Airport website](https://www.berlin-airport.de/en.html)
 - [Public transport in Berlin](https://www.berlin.de/en/public-transportation/)
+
+Want to see more of my journeys? Follow me on Instagram: [@silanarcheth](https://www.instagram.com/silanarcheth/) ♡
 
 > There's always another story waiting to be discovered – and Berlin has thousands of them. ♡

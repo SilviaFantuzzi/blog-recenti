@@ -5,6 +5,7 @@ status: draft
 date: 2026-12-31
 author: "Moonlit Archive"
 cover: images/my-cover.jpg
+location: "Paris, France"
 excerpt: "One or two sentences shown in the preview cards on the homepage."
 featured: false
 ---

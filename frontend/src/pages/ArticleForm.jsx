@@ -7,7 +7,7 @@ import { API, authed } from "@/lib/api";
 import { CATEGORIES } from "@/constants/site";
 import RichEditor from "@/components/RichEditor";
 
-const empty = { title: "", excerpt: "", content: "", category: "books", cover_image: "", author: "Moonlit Archive", featured: false };
+const empty = { title: "", excerpt: "", content: "", category: "books", cover_image: "", author: "Moonlit Archive", featured: false, location: "" };
 
 export default function ArticleForm({ initial, onSave, onCancel, saving }) {
   const { getToken } = useAuth();
@@ -57,6 +57,9 @@ export default function ArticleForm({ initial, onSave, onCancel, saving }) {
         </label>
         <label>Author<input value={f.author} onChange={set("author")} data-testid="admin-form-author-input" /></label>
       </div>
+      {f.category === "travel" && (
+        <label>Place (city, country) — shows a pin on the Travel map<input value={f.location} onChange={set("location")} placeholder="e.g. Berlin, Germany" data-testid="admin-form-location-input" /></label>
+      )}
       <div className="cover-field">
         <span className="field-label">Cover image</span>
         <div className="cover-row">
