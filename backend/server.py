@@ -130,6 +130,7 @@ class ArticleIn(BaseModel):
 
 
 class Article(ArticleIn):
+    places: list = []
     lat: Optional[float] = None
     lng: Optional[float] = None
     id: str
@@ -194,6 +195,7 @@ async def geocode(location: str) -> dict:
     cached = await db.geocache.find_one({"q": q.lower()}, {"_id": 0})
     if cached:
         return {"lat": cached["lat"], "lng": cached["lng"]}
+    await asyncio.sleep(1)
     try:
         async with ns.httpx.AsyncClient(timeout=15) as client:
             r = await client.get("https://nominatim.openstreetmap.org/search", params={"q": q, "format": "json", "limit": 1},
@@ -204,6 +206,31 @@ async def geocode(location: str) -> dict:
     geo = {"lat": float(hit["lat"]), "lng": float(hit["lon"])} if hit else {"lat": None, "lng": None}
     await db.geocache.update_one({"q": q.lower()}, {"$set": {"q": q.lower(), **geo}}, upsert=True)
     return geo
+
+
+PLACE_RX = re.compile(r"<h3[^>]*>((?:(?!</h3>).)*)</h3>\s*(?:<p>(?:(?!<h[23]).)*?</p>\s*){0,3}?<p>\s*(?:<em>)?\s*Address:\s*(.*?)(?:</em>)?\s*</p>", re.S | re.I)
+
+
+async def extract_places(content: str, location: str) -> list:
+    places = []
+    for name_html, addr_html in PLACE_RX.findall(content):
+        name, addr = plain_text(name_html), plain_text(addr_html)
+        parts = [p.strip() for p in addr.split(",") if p.strip()]
+        candidates = [f"{addr}, {location}"] + [f"{p}, {location}" for p in parts if re.search(r"\d", p)] + [f"{p}, {location}" for p in parts]
+        geo = {"lat": None, "lng": None}
+        for q in dict.fromkeys(candidates):
+            geo = await geocode(q)
+            if geo["lat"] is not None:
+                break
+        if geo["lat"] is not None:
+            places.append({"name": name, "address": addr, **geo})
+    return places
+
+
+async def place_fields(content: str, location: str, category: str) -> dict:
+    loc = await geocode(location) if category == "travel" else {"lat": None, "lng": None}
+    places = await extract_places(content, location) if category == "travel" and location else []
+    return {**loc, "places": places}
 
 
 def validate_category(cat: str):
@@ -336,7 +363,8 @@ async def create_article(body: ArticleIn, admin: dict = Depends(require_role("ad
     now = datetime.now(timezone.utc).isoformat()
     art = Article(**body.model_dump(), id=str(uuid.uuid4()), slug=await unique_slug(body.title),
                   created_at=now, updated_at=now, reading_time=reading_time(body.content))
-    art.lat, art.lng = (g := await geocode(body.location))["lat"], g["lng"]
+    g = await place_fields(body.content, body.location, body.category)
+    art.lat, art.lng, art.places = g["lat"], g["lng"], g["places"]
     await db.articles.insert_one({**art.model_dump(), "content_text": plain_text(body.content)})
     return art
 
@@ -350,7 +378,7 @@ async def update_article(article_id: str, body: ArticleIn, admin: dict = Depends
         raise HTTPException(status_code=404, detail="Not found")
     now = datetime.now(timezone.utc).isoformat()
     update = {**body.model_dump(), "updated_at": now, "reading_time": reading_time(body.content),
-              "content_text": plain_text(body.content), **(await geocode(body.location))}
+              "content_text": plain_text(body.content), **(await place_fields(body.content, body.location, body.category))}
     if existing.get("status") == "draft" and body.status == "published":
         update["created_at"] = now
     if body.title != existing["title"]:
@@ -657,7 +685,7 @@ async def run_github_sync() -> dict:
                   "featured": meta.get("featured", "").lower() in ("true", "yes"), "status": status,
                   "reading_time": reading_time(content), "content_text": plain_text(content),
                   "github_path": f["path"], "github_sha": f["sha"], "location": meta.get("location", ""),
-                  **(await geocode(meta.get("location", "")))}
+                  **(await place_fields(content, meta.get("location", ""), cat if cat in CATEGORIES else CAT_BY_NAME.get(cat, "misc")))}
         if existing:
             if existing.get("github_sha") == f["sha"]:
                 continue
@@ -741,7 +769,7 @@ async def cron_github_sync(request: Request, background: BackgroundTasks):
 # ---------- Travel ----------
 @api_router.get("/travel/places")
 async def travel_places():
-    docs = await db.articles.find({**PUBLISHED, "lat": {"$ne": None}, "lng": {"$ne": None}},
+    docs = await db.articles.find({**PUBLISHED, "category": "travel", "lat": {"$ne": None}, "lng": {"$ne": None}},
                                   {"_id": 0, "title": 1, "slug": 1, "location": 1, "lat": 1, "lng": 1, "cover_image": 1, "category": 1}).to_list(500)
     return [d for d in docs if d.get("lat") is not None]
 

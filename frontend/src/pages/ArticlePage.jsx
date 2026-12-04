@@ -8,6 +8,7 @@ import Comments from "@/components/Comments";
 import ShareButtons from "@/components/ShareButtons";
 import ReadingProgress from "@/components/ReadingProgress";
 import TravelGallery from "@/components/TravelGallery";
+import ItineraryMap from "@/components/ItineraryMap";
 import axios from "axios";
 import { API } from "@/lib/api";
 
@@ -39,6 +40,7 @@ export default function ArticlePage() {
       <ReadingProgress target={bodyRef} />
       <article className="wrap narrow section fade-up">
         <div ref={bodyRef}><ArticleBody art={art} /></div>
+        {art.category === "travel" && <ItineraryMap places={art.places} />}
         {photos.length > 0 && <TravelGallery photos={photos} title="✦ Photo Gallery ✦" />}
         <ShareButtons title={art.title} />
         <Comments slug={art.slug} />

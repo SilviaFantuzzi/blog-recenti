@@ -22,3 +22,9 @@ A normal paragraph. You can write in *italic* or **bold**, and add [a link](http
 - another one
 
 ![An image inside the article](images/my-photo.jpg)
+
+### A place I loved (travel posts only)
+
+A few words about it.
+
+*Address: Street and number, neighbourhood*

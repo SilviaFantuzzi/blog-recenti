@@ -45,3 +45,7 @@ Search ignoring HTML tags, block moderation of deleted comments, clipboard error
 - Auto GitHub sync: .emergent/crons.yml every 15 min -> POST /api/cron/github-sync (Bearer WEBHOOK_CRON_SECRET, idempotent via db.cron_runs, background task)
 - Owner email (Emergent managed Resend, backend/email_service.py, EMAIL_FROM_NAME, SITE_URL) when sync publishes new posts. Bulk emails to subscribers NOT built (platform guardrail: no bulk/marketing sends) — owner uses CSV/copy emails.
 - Berlin travel article: content/articles/welcome-to-berlin-a-city-full-of-history.md (images from SilviaFantuzzi/Berlin-Travel-repo), inserted in preview DB
+## Iteration 9 (Dec 2026)
+- Instagram link (footer + Berlin post), travel gallery + fullscreen Lightbox (portal), Travel page Leaflet map (pins from article location, Nominatim geocode cached in db.geocache)
+- Inline article images open in Lightbox (ArticleBody)
+- Itinerary map in travel posts: places auto-extracted from "### Name" + "*Address: ...*" (server extract_places), numbered pins + Directions links

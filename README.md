@@ -49,6 +49,17 @@ The header between the `---` lines:
 
 Files whose name starts with `_` (like the template) are ignored.
 
+**Travel itinerary map:** in a travel post, write each place as a small title followed by its address, and it appears
+as a numbered pin on the article's map:
+
+```markdown
+### Café Eule at Gleisdreieckpark
+
+A few words about the place...
+
+*Address: Bülowstraße 69a, Kreuzberg*
+```
+
 ## Tech
 
 - **Frontend:** React (`frontend/`), editorial design with Cormorant Garamond + Karla, day & starry night mode

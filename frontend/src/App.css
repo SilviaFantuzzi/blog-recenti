@@ -337,3 +337,14 @@ html[data-theme="night"] .map-frame .leaflet-tile-pane { filter: brightness(0.75
 .footer-insta { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; color: #D9BE9C; font-size: 0.9rem; }
 .footer-insta:hover { color: #fff; }
 @media (max-width: 620px) { .gallery-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.prose-moon img { cursor: zoom-in; transition: opacity 0.2s; }
+.prose-moon img:hover { opacity: 0.92; }
+.itinerary { margin-top: 64px; }
+.map-frame.small { height: 360px; }
+.itinerary-list { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+.itinerary-list li { display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.itinerary-list li > div { flex: 1; min-width: 0; }
+.itinerary-list b { font-family: "Cormorant Garamond", serif; font-size: 1.2rem; color: var(--cocoa); }
+.it-num { width: 30px; height: 30px; flex-shrink: 0; border-radius: 999px; background: var(--cocoa); color: var(--paper); display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 600; }
+.map-popup span { font-size: 0.8rem; color: #8A7F75; }
